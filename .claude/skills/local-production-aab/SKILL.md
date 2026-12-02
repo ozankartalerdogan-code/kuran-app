@@ -57,6 +57,25 @@ Test-Path "$env:ANDROID_HOME\cmake\3.31.6\bin\ninja.exe"
 
 JDK 17, SDK, CMake 3.31.6 veya Ninja yoksa dur; proje sürümünü değiştirerek telafi etme.
 
+### 3a. EAS production `EXPO_PUBLIC_*` değişkenleri (Sentry DSN dahil — ZORUNLU)
+
+Yerel build EAS ortam değişkenlerini kendiliğinden yüklemez; yüklenmezse `EXPO_PUBLIC_SENTRY_DSN` boş kalır ve Android production'da Sentry tamamen kapalı çıkar (1.2.1–1.2.5 böyle çıktı). Değerleri **dosyaya yazmadan**, yalnız bu PowerShell oturumunun ortamına al ve değerleri ekrana basma:
+
+```powershell
+Set-Location C:\Projects\kuran_app\apps\mobile
+$envLines = npx --no-install eas env:list --environment production --format short --include-sensitive 2>$null
+foreach ($line in $envLines) {
+  if ($line -match '^(EXPO_PUBLIC_[A-Z0-9_]+)=(.+)$') {
+    Set-Item -Path "Env:$($Matches[1])" -Value $Matches[2]
+    Write-Output "yüklendi: $($Matches[1])"
+  }
+}
+if (-not $env:EXPO_PUBLIC_SENTRY_DSN) { throw 'EXPO_PUBLIC_SENTRY_DSN EAS production ortamından alınamadı; build etme.' }
+Set-Location android; .\gradlew --stop; Set-Location ..
+```
+
+`gradlew --stop`, eski ortamla açık kalmış Gradle daemon'unun yeni değişkenleri görmemesini önler. Build bittikten sonra 9. adımdaki DSN doğrulamasını yap.
+
 ## 4. Tek seferlik test kapısı
 
 ```powershell
@@ -198,6 +217,7 @@ Kök neden değişmeden retry yapma.
 - `jarsigner -verify -verbose -certs` exit code `0` ve `jar verified.` içeriyor.
 - `keytool -printcert -jarfile` ile AAB signer SHA-256, doğrulanan EAS production sertifikasıyla eşleşiyor; değeri raporlama.
 - ZIP içinde `base/manifest/AndroidManifest.xml` ve keşfedilen aktif production font asset'i bulunuyor.
+- Sentry DSN bundle'a gömülü: AAB içindeki `base/assets/index.android.bundle` dosyasında `$env:EXPO_PUBLIC_SENTRY_DSN` değeri geçiyor (yalnız var/yok raporla, değeri basma). Yoksa AAB'yi Play'e verme — Sentry kapalı çıkar.
 
 Başarılıysa checkpoint'i `build_verified=true` olarak güncelle; cleanup sonrasında checkpoint'i sil.
 
@@ -221,6 +241,7 @@ Yalnız:
 - başarılı/başarısız;
 - `versionName` ve `versionCode`;
 - signing doğrulaması ve EAS production sertifikasıyla eşleşme;
+- Sentry DSN bundle'da var/yok;
 - AAB tam yolu ve boyutu;
 - geçici credentials/keystore/helper cleanup sonucu;
 - yapılmayan önemli kontrol veya blocker.
