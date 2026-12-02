@@ -55,6 +55,7 @@ function harness(opts: boolean | { manual?: boolean; savedCoords?: { lat: number
     "../i18n": { getLang: () => "tr" },
     "./timeZone": { deviceTimeZone: () => "Europe/Istanbul" },
     "../../modules/exact-alarm": { canScheduleExactAlarms: () => true },
+    "./notificationRecovery": { createCitySyncGate: () => ({ tryStart: () => true, cancel: () => {}, finish: () => {} }) },
   };
   const source = readFileSync(new URL("./namazNotifications.ts", import.meta.url), "utf8");
   const compiled = ts.transpileModule(source, {

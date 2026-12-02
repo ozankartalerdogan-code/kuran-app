@@ -105,3 +105,20 @@ test("resolveCoordsWithFallback başarılı konumda kaydeder ve lastKnown öncel
   assert.deepEqual(fromLastKnown, lastKnownCoords);
   assert.deepEqual(recorded, [gpsCoords, lastKnownCoords]);
 });
+
+test("resolveCoordsWithFallback lastKnown hata verirse canlı GPS'e düşer ve sonucu kaydeder", async () => {
+  const recorded: Coords[] = [];
+  const gpsCoords: Coords = { lat: 39.92, lng: 32.85 };
+
+  const result = await resolveCoordsWithFallback({
+    getManualCity: async () => null,
+    getPermissionStatus: async () => "granted",
+    getLastKnownPosition: async () => { throw new Error("os-cache-err"); },
+    getCurrentPosition: async () => gpsCoords,
+    readSavedCoords: async () => null,
+    saveCoords: (c) => { recorded.push(c); },
+    timeoutMs: 8000,
+  });
+  assert.deepEqual(result, gpsCoords);
+  assert.deepEqual(recorded, [gpsCoords]);
+});

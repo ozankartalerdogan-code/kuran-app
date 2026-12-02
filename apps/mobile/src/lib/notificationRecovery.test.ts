@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { extractCityKeyFromStamp, readNotificationPlan, readNotificationRollback, resolvePlanStamp, shouldRefreshNotifications, shouldRescheduleForCity } from "./notificationRecovery.ts";
+import { createCitySyncGate, extractCityKeyFromStamp, readNotificationPlan, readNotificationRollback, resolvePlanStamp, shouldRefreshNotifications, shouldRescheduleForCity } from "./notificationRecovery.ts";
 
 const day = new Date(2026, 10, 13, 12);
 const now = new Date(2026, 10, 13, 0);
@@ -261,4 +261,21 @@ test("extractCityKeyFromStamp ve shouldRescheduleForCity şehir/konum değişimi
   assert.equal(shouldRescheduleForCity(`${base}|geo:52.52,13.41|repo2:aladhan:1a2b`, "geo:52.53,13.41"), true);
   assert.equal(shouldRescheduleForCity(`${base}|geo:52.52,13.41|repo2:aladhan:1a2b`, "geo:52.52,13.41"), false);
   assert.equal(shouldRescheduleForCity(null, "c11002"), false);
+});
+
+test("createCitySyncGate işlem sürerken ve 60 sn kilit süresince aynı cityKey'i engeller, sonra izin verir", () => {
+  const gate = createCitySyncGate(60_000);
+
+  assert.equal(gate.tryStart("c11002", 1_000), true);
+  // İşlem sürerken aynı cityKey tekrar başlatılamaz, farklı cityKey başlatılabilir.
+  assert.equal(gate.tryStart("c11002", 2_000), false);
+  assert.equal(gate.tryStart("c11003", 2_000), true);
+  gate.cancel("c11003");
+  // cancel sonrası cooldown konmaz.
+  assert.equal(gate.tryStart("c11003", 2_500), true);
+
+  // İşlem bitince (başarı ya da hata) 60 sn kilit başlar.
+  gate.finish("c11002", 10_000);
+  assert.equal(gate.tryStart("c11002", 69_999), false);
+  assert.equal(gate.tryStart("c11002", 70_000), true);
 });

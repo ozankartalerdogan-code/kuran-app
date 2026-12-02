@@ -178,3 +178,27 @@ export function readNotificationRollback(raw: string | null, prayer: boolean, da
     return plan?.requests.filter(r => r.content.data?.route === "/namaz" ? prayer : dailyVerse) ?? [];
   } catch { return []; }
 }
+
+// Aynı cityKey için eşzamanlı senkronu engeller; işlem bitince (başarı ya da hata)
+// 60 sn bekler, böylece geçici ağ hatası oturum boyu kilide dönüşmez.
+export function createCitySyncGate(cooldownMs = 60_000) {
+  const inFlight = new Set<string>();
+  const cooldownUntil = new Map<string, number>();
+
+  return {
+    tryStart(cityKey: string, nowMs = Date.now()): boolean {
+      if (!cityKey || inFlight.has(cityKey)) return false;
+      const until = cooldownUntil.get(cityKey);
+      if (until !== undefined && nowMs < until) return false;
+      inFlight.add(cityKey);
+      return true;
+    },
+    cancel(cityKey: string): void {
+      inFlight.delete(cityKey);
+    },
+    finish(cityKey: string, nowMs = Date.now()): void {
+      inFlight.delete(cityKey);
+      cooldownUntil.set(cityKey, nowMs + cooldownMs);
+    },
+  };
+}

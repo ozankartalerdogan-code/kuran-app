@@ -84,7 +84,7 @@ export default defineStrings({
     exactCardBody: "\"Alarmlar ve hatırlatıcılar\" izni kapalı olduğu için Android bildirimleri birkaç dakikadan bir saate kadar geciktirebilir. Tam vaktinde gelmesi için izni açabilirsin.",
     exactCardBtn: "İzni aç",
     notifPermCardTitle: "Bildirim izni kapalı",
-    notifPermCardBody: "Bildirimler telefon ayarlarından kapalı. Namaz bildirimleri gelmez.",
+    notifPermCardBody: "Bildirimler telefon ayarlarından kapalı. Açmadığın sürece namaz ve günlük ayet bildirimleri gelmez.",
   },
   en: {
     favLoadFail: "Couldn't load favorites.",
@@ -165,6 +165,6 @@ export default defineStrings({
     exactCardBody: "Because the \"Alarms & reminders\" permission is off, Android may delay notifications by a few minutes up to an hour. You can turn it on to get them right on time.",
     exactCardBtn: "Turn on",
     notifPermCardTitle: "Notifications are turned off",
-    notifPermCardBody: "Notifications are turned off in your phone settings. Prayer reminders won't arrive.",
+    notifPermCardBody: "Notifications are turned off in your phone settings. Prayer and daily verse notifications won't arrive until you turn them on.",
   },
 });

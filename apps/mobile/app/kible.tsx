@@ -142,6 +142,8 @@ export default function KibleScreen() {
   const distanceRef               = useRef<number | null>(null);
   const [locationState, setLocationState] = useState<"fresh" | "updating" | "stale">("fresh");
   const [locationServicesOff, setLocationServicesOff] = useState(false);
+  const locationServicesOffRef = useRef(false);
+  locationServicesOffRef.current = locationServicesOff;
   const [isOldLocation, setIsOldLocation] = useState(false);
   const isOldLocationRef = useRef(false);
   const [appActive, setAppActive] = useState(AppState.currentState === "active");
@@ -638,7 +640,7 @@ export default function KibleScreen() {
       prevAppStateRef.current = nextState;
       const activeNow = nextState === "active";
       setAppActive(activeNow);
-      if (activeNow && prevState !== "active" && stepRef.current === "error") {
+      if (activeNow && prevState !== "active" && (stepRef.current === "error" || locationServicesOffRef.current)) {
         void getLocation();
       }
     });

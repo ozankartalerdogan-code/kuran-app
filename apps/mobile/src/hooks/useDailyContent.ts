@@ -8,7 +8,7 @@ import prayerNameStrings from "../i18n/strings/prayerNames";
 import { getManualCity, isTurkeyCountry, titleCaseTr } from "../lib/diyanetPrayer";
 import { cityNameEn } from "../lib/cityNamesEn";
 import { diyanetDeps } from "../lib/diyanetPrayerDeps";
-import { buildPrayerContext, getHomeLocation } from "../lib/prayerContextDeps";
+import { buildPrayerContext, getHomeLocation, rememberCoords } from "../lib/prayerContextDeps";
 import { getPrayerDayRepository } from "../lib/prayerDayRepositoryDeps";
 import type { PrayerContext, PrayerDayRecord } from "../lib/prayerDayRepository";
 import { addDaysYmd, prayerDateInZone, formatHmInZone, intlZoneSupported, PRAYER_KEYS } from "../lib/prayerInstant";
@@ -216,7 +216,10 @@ export function useDailyContent(): UseDailyContentResult {
       }, onError,
     );
     // 14 gün sonrası sonraki aydaysa o ayı önceden indir (ay geçişinde widget boş kalmasın).
-    void getPrayerDayRepository().ensureDays(context, [addDaysYmd(today, 14)]).catch(() => {});
+    void getPrayerDayRepository()
+      .ensureDays(context, [addDaysYmd(today, 14)])
+      .then(() => { if (isActive()) return refreshPrayerWidgetsNow(); })
+      .catch(() => {});
   }, []);
 
   const load = useCallback(async () => {
@@ -448,6 +451,8 @@ export function useDailyContent(): UseDailyContentResult {
       if (!position || !isCurrent()) return;
       const coords = { lat: position.coords.latitude, lng: position.coords.longitude };
       if (coords.lat === previous.lat && coords.lng === previous.lon) return;
+      // Sıcak geçişte alınan gerçek OS konumu son bilinen konum olarak saklanır.
+      rememberCoords(coords);
       const context = await buildPrayerContext(coords.lat, coords.lng);
       if (!isCurrent() || await getManualCity(diyanetDeps()) || !isCurrent()) return;
       void syncNotificationsForResolvedCity(context.cityKey).catch(() => {});

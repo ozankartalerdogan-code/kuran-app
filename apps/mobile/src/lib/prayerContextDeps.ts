@@ -21,7 +21,7 @@ export type { Coords, CoordsWithAge };
 // Başarılı her konum çözümü buraya yazılır. Canlı konum alınamadığında (özellikle
 // ARKA PLAN görevi: yalnız-ön-plan izinle GPS çağrısı başarısız olur) İstanbul'a
 // düşmeden önce kullanıcının son bilinen konumu kullanılır.
-const LAST_COORDS_KEY = "lastKnownCoords";
+export const LAST_COORDS_KEY = "lastKnownCoords";
 
 export function rememberCoords(c: Coords): void {
   storage.setJSON(LAST_COORDS_KEY, serializeCoords(c)).catch(() => {});
@@ -58,11 +58,18 @@ async function readCurrentPositionCoords(): Promise<Coords | null> {
   return { lat: pos.coords.latitude, lng: pos.coords.longitude };
 }
 
+async function readLastKnownCoords(): Promise<Coords | null> {
+  const pos = await Location.getLastKnownPositionAsync({ maxAge: 10 * 60 * 1000 });
+  if (!pos || !("coords" in pos)) return null;
+  return { lat: pos.coords.latitude, lng: pos.coords.longitude };
+}
+
 // İzin SORMADAN mevcut izni okuyarak konum getirir (sessiz arka plan yenilemesi için).
 export async function getLocationSilent(): Promise<Coords> {
   return resolveCoordsWithFallback({
     getManualCity: getManualCoords,
     getPermissionStatus: async () => (await Location.getForegroundPermissionsAsync()).status,
+    getLastKnownPosition: readLastKnownCoords,
     getCurrentPosition: readCurrentPositionCoords,
     readSavedCoords: getSavedCoords,
     saveCoords: rememberCoords,
@@ -76,11 +83,7 @@ export async function getHomeLocation(): Promise<Coords> {
   return resolveCoordsWithFallback({
     getManualCity: getManualCoords,
     getPermissionStatus: async () => (await Location.getForegroundPermissionsAsync()).status,
-    getLastKnownPosition: async () => {
-      const pos = await Location.getLastKnownPositionAsync({ maxAge: 10 * 60 * 1000 });
-      if (!pos || !("coords" in pos)) return null;
-      return { lat: pos.coords.latitude, lng: pos.coords.longitude };
-    },
+    getLastKnownPosition: readLastKnownCoords,
     getCurrentPosition: readCurrentPositionCoords,
     readSavedCoords: getSavedCoords,
     saveCoords: rememberCoords,

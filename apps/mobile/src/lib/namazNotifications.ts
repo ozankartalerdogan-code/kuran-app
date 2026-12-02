@@ -2,7 +2,7 @@ import { buildPrayerContext, getLocationSilent, rememberCoords, savedCoordsOrIst
 import type { Coords } from "./prayerContextDeps";
 export { getSavedCoords, rememberCoords } from "./prayerContextDeps";
 import { SerialQueue, settleJobs } from "./serialQueue";
-import { LEGACY_PLAN_CACHE_KEY, PLAN_CACHE_KEY, readNotificationPlan, readNotificationRollback, resolvePlanStamp, shouldRefreshNotifications, shouldRescheduleForCity } from "./notificationRecovery";
+import { LEGACY_PLAN_CACHE_KEY, PLAN_CACHE_KEY, createCitySyncGate, readNotificationPlan, readNotificationRollback, resolvePlanStamp, shouldRefreshNotifications, shouldRescheduleForCity } from "./notificationRecovery";
 import { withOverlayBusy } from "../tour/overlayBusy";
 import * as Notifications from "expo-notifications";
 import * as Device from "expo-device";
@@ -692,18 +692,24 @@ export function rescheduleNotificationsForLanguageChange(): Promise<void> {
   return rescheduleNotifications();
 }
 
-let lastCitySyncAttempt: string | null = null;
+const citySyncGate = createCitySyncGate(60_000);
 
 // Ana Sayfa otomatik konumda yeni şehir bulduğunda bildirimler eski şehirde kalmasın diye yeniler.
-// Aynı cityKey için tekrar tetiklenmez; iş SerialQueue üzerinden sırayla çalışır.
+// İşlem sürerken ve bitiminden sonraki 60 sn boyunca aynı cityKey tekrar tetiklenmez.
 export async function syncNotificationsForResolvedCity(cityKey: string): Promise<void> {
-  if (!cityKey || lastCitySyncAttempt === cityKey) return;
-  const [pv, dv] = await Promise.all([storage.getString(NOTIF_KEY), storage.getString(DAILY_VERSE_KEY)]);
-  if (pv !== "1" && dv !== "1") return;
-  const savedStamp = await storage.getString(SCHED_DAY_KEY).catch(() => null);
-  if (!shouldRescheduleForCity(savedStamp, cityKey)) return;
-  lastCitySyncAttempt = cityKey;
-  await ensureNotificationsFresh({ interactive: false });
+  if (!cityKey || !citySyncGate.tryStart(cityKey)) return;
+  let syncing = false;
+  try {
+    const [pv, dv] = await Promise.all([storage.getString(NOTIF_KEY), storage.getString(DAILY_VERSE_KEY)]);
+    if (pv !== "1" && dv !== "1") return;
+    const savedStamp = await storage.getString(SCHED_DAY_KEY).catch(() => null);
+    if (!shouldRescheduleForCity(savedStamp, cityKey)) return;
+    syncing = true;
+    await ensureNotificationsFresh({ interactive: false });
+  } finally {
+    if (syncing) citySyncGate.finish(cityKey);
+    else citySyncGate.cancel(cityKey);
+  }
 }
 
 subscribeToPrayerRepository();
