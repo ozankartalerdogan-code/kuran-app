@@ -46,11 +46,7 @@ function buildSections(s: Strings): { title: string; items: Item[] }[] {
     title: s.secApp,
     items: [
       { icon: "notifications-outline", tone: "violet", label: s.notifLabel, sub: s.notifSub, route: "/bildirimler" },
-      // Widget yalnız Android'de var (react-native-android-widget) — iOS'ta
-      // olmayan bir özelliği listelemeyelim (App Review 2.1/2.3).
-      ...(Platform.OS === "android"
-        ? [{ icon: "grid-outline", tone: "emerald", label: s.widgetLabel, sub: s.widgetSub, route: "/widget-ekle" } satisfies Item]
-        : []),
+      { icon: "grid-outline", tone: "emerald", label: s.widgetLabel, sub: s.widgetSub, route: "/widget-ekle" },
       { icon: "information-circle-outline", tone: "sky", label: s.aboutLabel, sub: s.aboutSub, route: "/hakkinda" },
       { icon: "lock-closed-outline", tone: "neutral", label: s.privacyLabel, sub: s.privacySub, route: "/gizlilik" },
       { icon: "star-outline", tone: "amber", label: s.rateLabel, sub: Platform.OS === "ios" ? s.rateSubIos : s.rateSub, action: "rateApp" },

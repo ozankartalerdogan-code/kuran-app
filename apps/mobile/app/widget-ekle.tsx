@@ -52,7 +52,9 @@ export default function WidgetEkleScreen() {
 
         <Section title={t.widgetSecPrayer}>
           <View style={[s.card, { backgroundColor: c.card, borderColor: c.border }]}>
-            <Text style={[s.paragraph, { color: c.textSecondary }]}>{t.widgetPrayerDesc}</Text>
+            <Text style={[s.paragraph, { color: c.textSecondary }]}>
+              {isAndroid ? t.widgetPrayerDesc : t.widgetPrayerDescIos}
+            </Text>
           </View>
         </Section>
 
@@ -66,13 +68,23 @@ export default function WidgetEkleScreen() {
             </View>
           </Section>
         ) : (
-          <Section title={t.widgetSoon}>
-            <View style={[s.card, { backgroundColor: c.card, borderColor: c.border }]}>
-              <Text style={[s.paragraph, { color: c.textSecondary }]}>
-                {t.widgetIos}
-              </Text>
-            </View>
-          </Section>
+          <>
+            <Section title={t.widgetHow}>
+              <View style={[s.card, { backgroundColor: c.card, borderColor: c.border }]}>
+                <Step n={1} text={t.widgetStep1Ios} c={c} />
+                <Step n={2} text={t.widgetStep2Ios} c={c} />
+                <Step n={3} text={t.widgetStep3Ios} c={c} />
+                <Step n={4} text={t.widgetStep4Ios} c={c} />
+              </View>
+            </Section>
+            <Section title={t.widgetLockTitle}>
+              <View style={[s.card, { backgroundColor: c.card, borderColor: c.border }]}>
+                <Text style={[s.paragraph, { color: c.textSecondary }]}>
+                  {t.widgetLockSteps}
+                </Text>
+              </View>
+            </Section>
+          </>
         )}
       </ScrollView>
     </>
