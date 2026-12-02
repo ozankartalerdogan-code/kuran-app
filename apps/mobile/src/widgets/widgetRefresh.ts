@@ -55,6 +55,11 @@ const TASK_NAME = "emir-widget-tazeleme";
 
 async function refreshWidget(): Promise<void> {
   if (!AndroidWidgetModule) return;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
+    const i18n = require("../i18n") as typeof import("../i18n");
+    await i18n.languageReady;
+  } catch { /* i18n/storage erişilemezse varsayılan dil ile devam et */ }
   const ayet = currentEmirAyet();
   const pref = await readWidgetThemePreference();
   // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires

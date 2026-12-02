@@ -109,7 +109,7 @@ function setup(city = fixtures[0], options: { fail?: boolean; automatic?: boolea
     "../widgets/prayerWidgetFallback": load(readFileSync(new URL("../widgets/prayerWidgetFallback.ts", import.meta.url), "utf8"), {
       "../lib/prayerInstant": instants, "../lib/storage": { storage },
     }),
-    "../i18n": { getStrings: () => ({ sunriseTitle: "Sunrise", sunriseBody: "Sunrise", channelPrayer: "Prayer", channelDaily: "Daily", dailyVerse: "Verse", dailyDua: "Dua" }), fmt: () => "Prayer body", getLang: () => "tr" },
+    "../i18n": { getStrings: () => ({ sunriseTitle: "Sunrise", sunriseBody: "Sunrise", channelPrayer: "Prayer", channelDaily: "Daily", dailyVerse: "Verse", dailyDua: "Dua" }), fmt: () => "Prayer body", getLang: () => "tr", languageReady: Promise.resolve() },
     "../i18n/strings/notifications": {}, "../i18n/strings/prayerNames": {},
     "./timeZone": { deviceTimeZone: () => ZONE },
     "./prayerInstant": { ...instants, intlZoneSupported: () => options.intl !== false },
@@ -361,10 +361,18 @@ for (const start of ["2026-11-18", "2026-11-30"]) test(`Aladhan fallback ${start
       assert.equal(newDays.length, 7);
       assert.equal(oldUrls.length, start.endsWith("30") ? 2 : 1);
       // Boolean comparisons keep coordinate values out of assertion logs.
-      assert.ok(JSON.stringify(h.urls.slice().sort()) === JSON.stringify(oldUrls.sort()));
+      // 1.2.6: Aladhan'a koordinat ~1 km'ye (2 ondalık) yuvarlanarak gider; geri kalan URL aynı.
+      const round2 = (v: number) => `${Math.round(v * 100) / 100}`;
+      const normalize = (url: string) => {
+        const u = new URL(url);
+        u.searchParams.set("latitude", round2(Number(u.searchParams.get("latitude"))));
+        u.searchParams.set("longitude", round2(Number(u.searchParams.get("longitude"))));
+        return u.toString();
+      };
+      assert.ok(JSON.stringify(h.urls.map(normalize).sort()) === JSON.stringify(oldUrls.map(normalize).sort()));
       for (const url of h.urls) {
         const params = new URL(url).searchParams;
-        assert.ok(params.get("latitude") === `${city.lat}` && params.get("longitude") === `${city.lon}`);
+        assert.ok(params.get("latitude") === round2(city.lat) && params.get("longitude") === round2(city.lon));
       }
       const epochs = (jobs: any[]) => jobs.map(job => job.trigger.date.getTime());
       const expected = epochs(await h.legacy.buildPrayerNotifications(oldDays));

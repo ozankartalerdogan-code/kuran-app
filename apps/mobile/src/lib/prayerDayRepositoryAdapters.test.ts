@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import type { PrayerContext } from "./prayerDayRepository.ts";
 import type { DiyanetPrayerDeps } from "./diyanetPrayer.ts";
+import { roundCoord2 } from "./diyanetPrayer.ts";
 import { adjustHighLatitude, aladhanMethodQuery } from "./prayerMethod.ts";
 import { instantsFromDiyanetIso, instantsFromWallTimes } from "./prayerInstant.ts";
 
@@ -60,7 +61,7 @@ test("Aladhan ignores malformed calendar entries", () => {
   }
 });
 
-test("Aladhan transport uses the notification method parameters, raw location and timezone", async () => {
+test("Aladhan transport uses the notification method parameters, rounded location and timezone", async () => {
   for (const cityTimeZone of ["Europe/Istanbul", "Europe/Berlin"]) {
     const c = { ...context, cityTimeZone };
     let calls = 0;
@@ -69,8 +70,8 @@ test("Aladhan transport uses the notification method parameters, raw location an
       const actual = new URL(String(url));
       assert.equal(actual.origin + actual.pathname, "https://api.aladhan.com/v1/calendar/2026/6");
       const expected = new URLSearchParams(aladhanMethodQuery(cityTimeZone));
-      expected.set("latitude", String(c.lat));
-      expected.set("longitude", String(c.lon));
+      expected.set("latitude", String(roundCoord2(c.lat)));
+      expected.set("longitude", String(roundCoord2(c.lon)));
       expected.set("timezonestring", cityTimeZone);
       assert.ok(JSON.stringify([...actual.searchParams].sort()) === JSON.stringify([...expected].sort()));
       assert.deepEqual(init?.headers, { Accept: "application/json" });

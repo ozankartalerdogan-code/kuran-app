@@ -52,7 +52,7 @@ function harness(opts: boolean | { manual?: boolean; savedCoords?: { lat: number
       prayerCityStampPart: async () => "manual" },
     "./diyanetPrayerDeps": { diyanetDeps: () => ({}) },
     "./prayerDayRepositoryDeps": { getPrayerDayRepository: () => ({ subscribe: () => () => {} }) },
-    "../i18n": { getLang: () => "tr" },
+    "../i18n": { getLang: () => "tr", languageReady: Promise.resolve() },
     "./timeZone": { deviceTimeZone: () => "Europe/Istanbul" },
     "../../modules/exact-alarm": { canScheduleExactAlarms: () => true },
     "./notificationRecovery": { createCitySyncGate: () => ({ tryStart: () => true, cancel: () => {}, finish: () => {} }) },

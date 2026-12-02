@@ -11,7 +11,7 @@ import { Platform } from "react-native";
 import { api } from "./api";
 import { storage, STORAGE_KEYS } from "./storage";
 import { localizedMeal } from "./englishMeal";
-import { getStrings, fmt, getLang } from "../i18n";
+import { getStrings, fmt, getLang, languageReady } from "../i18n";
 import notifStrings from "../i18n/strings/notifications";
 import prayerNameStrings from "../i18n/strings/prayerNames";
 import { deviceTimeZone } from "./timeZone";
@@ -49,6 +49,7 @@ export const schedStamp = () =>
   `${localDayStr()}|${getLang()}|${deviceTimeZone()}|${canScheduleExactAlarms() === false ? "inexact" : "exact"}|t2`;
 let activePlan: { base: string; signature: string } | undefined;
 const fullSchedStamp = async () => {
+  try { await languageReady; } catch { /* dil yüklenemezse varsayılan dil */ }
   const cityKey = await prayerCityStampPart(diyanetDeps()).catch(() => "-");
   if (cityKey !== "-") activeCityKey = cityKey;
   const base = `${schedStamp()}|${cityKey}`;
@@ -206,6 +207,7 @@ const ANDROID_CHANNEL_ID_DAILY  = "gunun-ayeti-v2";
 
 async function ensureAndroidChannel(): Promise<void> {
   if (Platform.OS !== "android") return;
+  try { await languageReady; } catch { /* dil yüklenemezse varsayılan dil */ }
   await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID_PRAYER, {
     name:             getStrings(notifStrings).channelPrayer,
     importance:       Notifications.AndroidImportance.HIGH,
@@ -297,6 +299,7 @@ function parseValid(times: PrayerTimes): ValidVakit[] {
 // Namaz vakti bildirimleri: her gün × her vakit için TEK bildirim (hatırlatma +
 // namaz-taglı ayet), o günün GERÇEK vaktine göre DATE tetikleyicisiyle.
 async function buildPrayerNotifications(days: DayTimes[]): Promise<Notifications.NotificationRequestInput[]> {
+  try { await languageReady; } catch { /* dil yüklenemezse varsayılan dil */ }
   // Namaz-taglı ayet HAVUZLARI — paralel çekilir, gün × vakit başına sırayla dağıtılır.
   // Eskiden vakit başına tek ayet 7 günün hepsinde tekrarlanıyordu (ör. Öğle her gün aynı).
   // Sunucu "sabah" ve "cuma" için özel etiket havuzu kullanır; diğerleri genel 'namaz' havuzu.
@@ -401,6 +404,7 @@ const ymd = (d: Date) =>
 // Sunucu date parametresini tanımıyorsa (hepsi aynı gelir) veya istekler düşerse eski
 // DAILY yoluna dönülür. Toplam: 42 namaz + 14 = 56 < iOS 64 sınırı.
 async function buildDailyVerseNotifications(days: DayTimes[]): Promise<Notifications.NotificationRequestInput[]> {
+  try { await languageReady; } catch { /* dil yüklenemezse varsayılan dil */ }
   const perDay = await Promise.all(days.map((d) => api.daily.forDate(ymd(d.date)).catch(() => null)));
   const keys = perDay.map((x) => x?.verse?.verse_key ?? null);
   const usable = perDay.every((x) => !!x) && new Set(keys).size > 1;
@@ -647,6 +651,7 @@ export function ensureNotificationsFresh(opts?: { interactive?: boolean }): Prom
   });
 }
 async function ensureNotificationsFreshInner(interactive = false, coldStart = false): Promise<void> {
+  try { await languageReady; } catch { /* dil yüklenemezse varsayılan dil */ }
   const [pv, dv] = await Promise.all([storage.getString(NOTIF_KEY), storage.getString(DAILY_VERSE_KEY)]);
   if (pv === null && dv === null) {
     // Onboarding bitmiş ama tercih yazılamamışsa (ör. izin sırasında hata) tekrar-deneme yolu;

@@ -5,7 +5,7 @@ import { storage } from "../lib/storage";
 import * as Location from "expo-location";
 import { getStrings, getLang } from "../i18n";
 import prayerNameStrings from "../i18n/strings/prayerNames";
-import { getManualCity, isTurkeyCountry, titleCaseTr } from "../lib/diyanetPrayer";
+import { getManualCity, isTurkeyCountry, roundCoord2, titleCaseTr } from "../lib/diyanetPrayer";
 import { cityNameEn } from "../lib/cityNamesEn";
 import { diyanetDeps } from "../lib/diyanetPrayerDeps";
 import { buildPrayerContext, getHomeLocation, rememberCoords } from "../lib/prayerContextDeps";
@@ -169,7 +169,8 @@ export function useDailyContent(): UseDailyContentResult {
       syncFallback();
     };
     if (!context.cityKey.startsWith("m")) {
-      Location.reverseGeocodeAsync({ latitude: coords.lat, longitude: coords.lng })
+      // Gizlilik: ters geokodlamaya tam GPS yerine ~1 km hassasiyette yuvarlanmış koordinat gönderilir.
+      Location.reverseGeocodeAsync({ latitude: roundCoord2(coords.lat), longitude: roundCoord2(coords.lng) })
         .then(geo => {
           if (!isActive() || diyanetCityRef.current) return;
           const place = geo[0];

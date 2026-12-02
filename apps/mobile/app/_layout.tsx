@@ -27,6 +27,7 @@ import { useColors } from "../src/hooks/useColors";
 import { useStrings } from "../src/i18n";
 import layoutStrings from "../src/i18n/strings/layout";
 import { storage, STORAGE_KEYS } from "../src/lib/storage";
+import { scrubSentryBreadcrumb, scrubSentryEvent, scrubSentryTransaction } from "../src/lib/sentryScrub";
 
 type NavigationIntegration = { registerNavigationContainer: (ref: unknown) => void };
 type SentryLike = {
@@ -64,6 +65,11 @@ Sentry.init({
   dsn: process.env.EXPO_PUBLIC_SENTRY_DSN,
   debug: __DEV__,
   environment: __DEV__ ? 'development' : 'production',
+  // Gizlilik: varsayılan PII toplamayı kapat ve URL query parametrelerini temizle.
+  sendDefaultPii: false,
+  beforeBreadcrumb: scrubSentryBreadcrumb,
+  beforeSend: scrubSentryEvent,
+  beforeSendTransaction: scrubSentryTransaction,
   // Dev'de 0: performans izleme (navigation transaction + native frame/stall
   // tracking) her tab dokunuşunda native köprüye senkron çağrı + (debug:true
   // sayesinde) ayrıntılı konsol logu üretiyordu — Metro'ya bağlıyken bu gerçekten

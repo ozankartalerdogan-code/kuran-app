@@ -121,21 +121,25 @@ export function createPrayerDayRepository(deps: PrayerDayRepoDeps) {
         const stored: unknown = JSON.parse(json);
         if (typeof stored !== "object" || stored === null || !("version" in stored) ||
           stored.version !== 1 || !("records" in stored) || !Array.isArray(stored.records)) return;
+        let dropped = false;
         for (const value of stored.records) {
-          if (typeof value !== "object" || value === null) continue;
+          if (typeof value !== "object" || value === null) { dropped = true; continue; }
           const r = value as PrayerDayRecord;
           if (!validDate(r.sourceDate) || typeof r.cityKey !== "string" || r.cityKey.startsWith("geo:") || typeof r.cityTimeZone !== "string" ||
             (r.source !== "diyanet" && r.source !== "aladhan") || !validInstants(r.atMs) ||
             !Number.isFinite(r.fetchedAt) || (r.hijri != null && !validHijri(r.hijri)) ||
-            (r.cityDisplayName !== undefined && typeof r.cityDisplayName !== "string")) continue;
+            (r.cityDisplayName !== undefined && typeof r.cityDisplayName !== "string")) {
+            dropped = true;
+            continue;
+          }
           const key = keyOf(r, r.sourceDate);
-          if (cache.get(key)?.source === "diyanet" && r.source === "aladhan") continue;
+          if (cache.get(key)?.source === "diyanet" && r.source === "aladhan") { dropped = true; continue; }
           cache.set(key, freezeRecord({ ...r, revision: revision(r.source, r, r.atMs) }));
         }
         const before = cache.size;
         prune();
-        // Budama kayıt sildiyse küçülmüş hâli diske yaz (ay isteği hiç gün yazmasa da).
-        if (cache.size < before) void persist();
+        // Budama veya geo:/geçersiz kayıt ayıklaması olduysa temizlenmiş hâli diske yaz.
+        if (dropped || cache.size < before) void persist();
       } catch { /* Storage is best effort; corrupt or unavailable storage is empty. */ }
     })();
   }

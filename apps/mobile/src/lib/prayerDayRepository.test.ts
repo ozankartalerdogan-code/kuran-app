@@ -368,3 +368,35 @@ test("geo: context or missing diyanetCity never calls Diyanet in ensureMonth", a
   assert.equal(diyanetCalls, 0);
   assert.equal(aladhanCalls, 2);
 });
+
+test("hydrate persists cleaned snapshot when geo: or invalid records are dropped", async () => {
+  const validAtMs = instantsFromDiyanetIso(ISO)!;
+  const validRecord = {
+    sourceDate: DATE,
+    cityKey: "m34",
+    cityTimeZone: "Europe/Istanbul",
+    source: "diyanet",
+    revision: "old",
+    atMs: validAtMs,
+    hijri: null,
+    fetchedAt: 100,
+  };
+  const geoRecord = { ...validRecord, cityKey: "geo:41.00,29.00", source: "aladhan" };
+  const invalidRecord = { ...validRecord, sourceDate: "bad-date" };
+  let persistedJson: string | null = null;
+  let storageSets = 0;
+  const { repo } = setup({
+    storageGet: async () => JSON.stringify({ version: 1, records: [validRecord, geoRecord, invalidRecord] }),
+    storageSet: async (_key, json) => { storageSets++; persistedJson = json; },
+    fetchDiyanetMonth: async () => [],
+    fetchAladhanMonth: async () => [],
+  });
+  await repo.getDayTimes(CONTEXT, DATE);
+  // persist() inside hydrate is fire-and-forget; flush microtasks so storageSet settles.
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(storageSets, 1);
+  const saved = JSON.parse(persistedJson!);
+  assert.equal(saved.records.length, 1);
+  assert.equal(saved.records[0].cityKey, "m34");
+});

@@ -1,5 +1,5 @@
 /** Platform-free adapters; transport and Diyanet storage are injected for tests. */
-import { getDiyanetDays } from "./diyanetPrayer";
+import { getDiyanetDays, roundCoord2 } from "./diyanetPrayer";
 import type { DiyanetPrayerDeps } from "./diyanetPrayer";
 import { adjustHighLatitude, aladhanMethodQuery } from "./prayerMethod";
 import { addDaysYmd } from "./prayerInstant";
@@ -58,7 +58,7 @@ export async function fetchAladhanMonthInputs(
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
     const response = await fetchCalendar(
-      `https://api.aladhan.com/v1/calendar/${year}/${monthNumber}?latitude=${context.lat}&longitude=${context.lon}&${aladhanMethodQuery(context.cityTimeZone)}&timezonestring=${encodeURIComponent(context.cityTimeZone)}`,
+      `https://api.aladhan.com/v1/calendar/${year}/${monthNumber}?latitude=${roundCoord2(context.lat)}&longitude=${roundCoord2(context.lon)}&${aladhanMethodQuery(context.cityTimeZone)}&timezonestring=${encodeURIComponent(context.cityTimeZone)}`,
       { headers: { Accept: "application/json" }, signal: controller.signal },
     );
     if (!response.ok) throw new Error(`Aladhan calendar HTTP ${response.status}`);
