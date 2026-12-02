@@ -131,7 +131,7 @@ export type DayTimes = {
   revision?: string;
 };
 
-// Kaç gün ileriye planlanır. 6 vakit × 7 gün + 2 günlük ayet/dua = 44 bildirim —
+// Kaç gün ileriye planlanır. 6 vakit × 7 gün + günde 2 ayet/dua × 7 = 56 bildirim —
 // iOS'un 64 planlı bildirim limitinin altında. Eskiden DAILY tetikleyici tek
 // güne kuruluyordu; uygulama günlerce açılmazsa vakitler (gün be gün kayar)
 // 10+ dk şaşabiliyordu. Şimdi 7 günün GERÇEK vakitleri ayrı ayrı planlanır.

@@ -43,8 +43,11 @@ function loadEmir(poolOverride?: unknown[]) {
     "../data/emirAyetleri.json": poolData,
   }) as typeof import("./emirRotation");
 
+  const mushafTextApi = compile("../lib/mushafText.ts", {});
+
   const emirApi = compile("./iosEmirWidget.ts", {
     "../data/emirAyetleri.json": poolData,
+    "../lib/mushafText": mushafTextApi,
     "../lib/englishMeal": englishMealApi,
     "../lib/surahNames": surahNamesApi,
     "./emirRotation": rotationApi,

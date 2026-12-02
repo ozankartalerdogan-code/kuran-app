@@ -2,6 +2,7 @@ import pool from "../data/emirAyetleri.json";
 import type { Lang } from "../i18n";
 import { localizedMeal } from "../lib/englishMeal";
 import { localizedSurahName } from "../lib/surahNames";
+import { vakifBosluguKoru } from "../lib/mushafText";
 import { currentEmirAyet, type EmirAyet } from "./emirRotation";
 import type { WidgetThemePreference } from "./widgetTheme";
 
@@ -83,7 +84,7 @@ function formatAyet(ayet: EmirAyet, lang: Lang): IosEmirAyetItem {
     surah: ayet.surah_id,
     ayah: ayet.ayah_number,
     badge,
-    arabic: ayet.arabic_text ?? null,
+    arabic: ayet.arabic_text ? vakifBosluguKoru(ayet.arabic_text) : null,
     meal,
     a11y,
   };
