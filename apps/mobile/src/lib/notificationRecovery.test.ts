@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readNotificationPlan, readNotificationRollback, resolvePlanStamp, shouldRefreshNotifications } from "./notificationRecovery.ts";
+import { extractCityKeyFromStamp, readNotificationPlan, readNotificationRollback, resolvePlanStamp, shouldRefreshNotifications, shouldRescheduleForCity } from "./notificationRecovery.ts";
 
 const day = new Date(2026, 10, 13, 12);
 const now = new Date(2026, 10, 13, 0);
@@ -247,4 +247,18 @@ test("carry taşıyan plan kabul edilir; bozuk veya eksik carry reddedilir", () 
     bad.days = [{ date: day.toISOString(), times: { ...times }, at, carry: broken }];
     assert.equal(read(bad), null);
   }
+});
+
+test("extractCityKeyFromStamp ve shouldRescheduleForCity şehir/konum değişimini algılar", () => {
+  const base = "2026-11-13|tr|Europe/Istanbul|exact|t2";
+  assert.equal(extractCityKeyFromStamp(`${base}|c11002|repo2:diyanet:1a2b`), "c11002");
+  assert.equal(extractCityKeyFromStamp(`${base}|geo:52.52,13.41|repo2:aladhan:1a2b`), "geo:52.52,13.41");
+  assert.equal(extractCityKeyFromStamp(`${base}|repo2:diyanet:1a2b`), null);
+  assert.equal(extractCityKeyFromStamp(null), null);
+
+  assert.equal(shouldRescheduleForCity(`${base}|c11002|repo2:diyanet:1a2b`, "c11002"), false);
+  assert.equal(shouldRescheduleForCity(`${base}|c11002|repo2:diyanet:1a2b`, "c11003"), true);
+  assert.equal(shouldRescheduleForCity(`${base}|geo:52.52,13.41|repo2:aladhan:1a2b`, "geo:52.53,13.41"), true);
+  assert.equal(shouldRescheduleForCity(`${base}|geo:52.52,13.41|repo2:aladhan:1a2b`, "geo:52.52,13.41"), false);
+  assert.equal(shouldRescheduleForCity(null, "c11002"), false);
 });

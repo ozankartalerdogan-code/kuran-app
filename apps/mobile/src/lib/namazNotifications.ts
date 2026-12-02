@@ -2,7 +2,7 @@ import { buildPrayerContext, getLocationSilent, rememberCoords, savedCoordsOrIst
 import type { Coords } from "./prayerContextDeps";
 export { getSavedCoords, rememberCoords } from "./prayerContextDeps";
 import { SerialQueue, settleJobs } from "./serialQueue";
-import { LEGACY_PLAN_CACHE_KEY, PLAN_CACHE_KEY, readNotificationPlan, readNotificationRollback, resolvePlanStamp, shouldRefreshNotifications } from "./notificationRecovery";
+import { LEGACY_PLAN_CACHE_KEY, PLAN_CACHE_KEY, readNotificationPlan, readNotificationRollback, resolvePlanStamp, shouldRefreshNotifications, shouldRescheduleForCity } from "./notificationRecovery";
 import { withOverlayBusy } from "../tour/overlayBusy";
 import * as Notifications from "expo-notifications";
 import * as Device from "expo-device";
@@ -22,7 +22,7 @@ import { diyanetDeps, localYmdStr } from "./diyanetPrayerDeps";
 import { getPrayerDayRepository } from "./prayerDayRepositoryDeps";
 import type { PrayerDayRecord } from "./prayerDayRepository";
 import { dedupeVerses, pickFromPool } from "./notifVersePick";
-import { canScheduleExactAlarms } from "../../modules/exact-alarm";
+import { canScheduleExactAlarms, clearExactAlarmRescheduleNeeded, hasExactAlarmRescheduleNeeded } from "../../modules/exact-alarm";
 import { readPrayerWidgetFallback, sameApproxLocation, writePrayerWidgetFallback } from "../widgets/prayerWidgetFallback";
 
 const VAKITLER = [
@@ -660,12 +660,13 @@ async function ensureNotificationsFreshInner(interactive = false, coldStart = fa
   }
   let stamp = await fullSchedStamp();
   const savedStamp = await storage.getString(SCHED_DAY_KEY);
-  if (!shouldRefreshNotifications(true, coldStart, savedStamp, stamp)) return;
+  const exactFlagged = hasExactAlarmRescheduleNeeded();
+  if (!shouldRefreshNotifications(true, coldStart || exactFlagged, savedStamp, stamp)) return;
   try {
     // Force-stop AlarmManager'ı boşaltabilir; Expo'nun deposundaki liste kanıt değildir.
     // Başarısız kurtarmada aynı süreçteki sonraki yenileme de tekrar deneyebilsin.
     await storage.remove(SCHED_DAY_KEY);
-    const cached = coldStart && savedStamp === stamp
+    const cached = coldStart && !exactFlagged && savedStamp === stamp
       ? readNotificationPlan(await storage.getString(PLAN_CACHE_KEY).catch(() => null), stamp, pv === "1", dv === "1")
       : null;
     let days = cached?.days;
@@ -678,6 +679,7 @@ async function ensureNotificationsFreshInner(interactive = false, coldStart = fa
     await applyNotificationsInner({ days, prayer: pv === "1", dailyVerse: dv === "1" }, stamp, cached?.requests);
     await storage.setString(SCHED_DAY_KEY, stamp);
     activePlan = { base: stamp.split("|repo2:")[0], signature: stamp.split("|repo2:")[1] };
+    if (exactFlagged) clearExactAlarmRescheduleNeeded();
   } catch { /* Damga yazılmaz; sonraki yenileme yeniden dener. */ }
 }
 export function rescheduleNotifications(): Promise<void> {
@@ -688,6 +690,20 @@ export function rescheduleNotifications(): Promise<void> {
 }
 export function rescheduleNotificationsForLanguageChange(): Promise<void> {
   return rescheduleNotifications();
+}
+
+let lastCitySyncAttempt: string | null = null;
+
+// Ana Sayfa otomatik konumda yeni şehir bulduğunda bildirimler eski şehirde kalmasın diye yeniler.
+// Aynı cityKey için tekrar tetiklenmez; iş SerialQueue üzerinden sırayla çalışır.
+export async function syncNotificationsForResolvedCity(cityKey: string): Promise<void> {
+  if (!cityKey || lastCitySyncAttempt === cityKey) return;
+  const [pv, dv] = await Promise.all([storage.getString(NOTIF_KEY), storage.getString(DAILY_VERSE_KEY)]);
+  if (pv !== "1" && dv !== "1") return;
+  const savedStamp = await storage.getString(SCHED_DAY_KEY).catch(() => null);
+  if (!shouldRescheduleForCity(savedStamp, cityKey)) return;
+  lastCitySyncAttempt = cityKey;
+  await ensureNotificationsFresh({ interactive: false });
 }
 
 subscribeToPrayerRepository();

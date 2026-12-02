@@ -15,6 +15,7 @@ import { addDaysYmd, prayerDateInZone, formatHmInZone, intlZoneSupported, PRAYER
 import { HOME_LOCATION_REFRESH_MS, homeHijriDate, nextPrayerFromInstants, shouldRefreshHomeLocation, watchHomePrayerDays } from "../lib/homePrayer";
 import { clearPrayerWidgetFallback, serializeFallbackSnapshot, writePrayerWidgetFallback } from "../widgets/prayerWidgetFallback";
 import { refreshPrayerWidgetsNow } from "../widgets/widgetRefresh";
+import { syncNotificationsForResolvedCity } from "../lib/namazNotifications";
 
 function prayerTime(atMs: number, zone: string): string {
   if (intlZoneSupported()) return formatHmInZone(atMs, zone);
@@ -402,6 +403,7 @@ export function useDailyContent(): UseDailyContentResult {
     try {
       const context = await buildPrayerContext(coords.lat, coords.lng);
       if (!isCurrent()) return;
+      void syncNotificationsForResolvedCity(context.cityKey).catch(() => {});
       lastLocationCheckRef.current = Date.now();
       watchPrayers(context, coords, isCurrent,
         () => {
@@ -445,6 +447,7 @@ export function useDailyContent(): UseDailyContentResult {
       if (coords.lat === previous.lat && coords.lng === previous.lon) return;
       const context = await buildPrayerContext(coords.lat, coords.lng);
       if (!isCurrent() || await getManualCity(diyanetDeps()) || !isCurrent()) return;
+      void syncNotificationsForResolvedCity(context.cityKey).catch(() => {});
       if (!shouldRefreshHomeLocation(previous.cityKey, context.cityKey, lastCheck, now)) return;
       watchPrayers(context, coords, isCurrent, () => setPrayerLoading(false), () => setPrayerLoading(false));
     } catch { /* Keep the current card if location resolution fails. */ }

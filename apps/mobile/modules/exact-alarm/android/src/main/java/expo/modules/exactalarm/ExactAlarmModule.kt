@@ -63,5 +63,17 @@ class ExactAlarmModule : Module() {
         false
       }
     }
+
+    Function("hasExactAlarmRescheduleNeeded") {
+      context.getSharedPreferences(WidgetTickReceiver.PREFS_NAME, Context.MODE_PRIVATE)
+        .getBoolean(WidgetTickReceiver.KEY_RESCHEDULE_NEEDED, false)
+    }
+
+    Function("clearExactAlarmRescheduleNeeded") {
+      context.getSharedPreferences(WidgetTickReceiver.PREFS_NAME, Context.MODE_PRIVATE)
+        .edit()
+        .remove(WidgetTickReceiver.KEY_RESCHEDULE_NEEDED)
+        .apply()
+    }
   }
 }

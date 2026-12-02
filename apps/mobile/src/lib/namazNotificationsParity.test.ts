@@ -124,7 +124,7 @@ function setup(city = fixtures[0], options: { fail?: boolean; automatic?: boolea
       localYmdStr: (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}` },
     "./prayerDayRepositoryDeps": { getPrayerDayRepository: () => repository },
     "./notifVersePick": { dedupeVerses: (list: unknown[]) => list.filter(Boolean), pickFromPool: (pool: unknown[]) => pool[0] ?? null },
-    "../../modules/exact-alarm": { canScheduleExactAlarms: () => true },
+    "../../modules/exact-alarm": { canScheduleExactAlarms: () => true, hasExactAlarmRescheduleNeeded: () => false, clearExactAlarmRescheduleNeeded: () => {} },
   };
   const source = readFileSync(new URL("./namazNotifications.ts", import.meta.url), "utf8");
   const contextDeps = load(readFileSync(new URL("./prayerContextDeps.ts", import.meta.url), "utf8"), dependencies);

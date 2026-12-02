@@ -9,6 +9,23 @@ export function shouldRefreshNotifications(enabled: boolean, coldStart: boolean,
   return enabled && (coldStart || savedStamp !== stamp);
 }
 
+// Damganın 6. parçası (index 5) şehir anahtarını taşır; repo2: ile başlıyorsa eski biçimdir.
+export function extractCityKeyFromStamp(stamp: string | null): string | null {
+  if (!stamp) return null;
+  const parts = stamp.split("|");
+  if (parts.length < 6) return null;
+  const candidate = parts[5];
+  if (!candidate || candidate.startsWith("repo2:")) return null;
+  return candidate;
+}
+
+// Ana Sayfa yeni bir şehir çözdüğünde önceki bildirim planından farklıysa yeniden planlama gerekir.
+export function shouldRescheduleForCity(savedStamp: string | null, resolvedCityKey: string): boolean {
+  if (!resolvedCityKey) return false;
+  const savedCityKey = extractCityKeyFromStamp(savedStamp);
+  return savedCityKey !== null && savedCityKey !== resolvedCityKey;
+}
+
 // Planlama işinin başında okunan damga iş boyunca kullanılır: iş sürerken şehir/dil
 // değişse bile yazılan damga başlangıçtaki kalır (eski plana yeni şehir damgası yazılmaz).
 export async function resolvePlanStamp(

@@ -517,9 +517,12 @@ test("prayerCityStampPart: önbellekte şehir → 'c<id>'", async () => {
   assert.equal(await prayerCityStampPart(h.deps), `c${CITY.id}`);
 });
 
-test("prayerCityStampPart: önbellekte city:null → '-'", async () => {
-  const h = makeDeps({ [DIYANET_CITY_KEY]: citySeed({ city: null }) });
-  assert.equal(await prayerCityStampPart(h.deps), "-");
+test("prayerCityStampPart: önbellekte city:null → 'geo:<lat>,<lon>' ve konum değişince değişir", async () => {
+  const h1 = makeDeps({ [DIYANET_CITY_KEY]: citySeed({ city: null, lat: 52.521, lon: 13.409 }) });
+  assert.equal(await prayerCityStampPart(h1.deps), "geo:52.52,13.41");
+
+  const h2 = makeDeps({ [DIYANET_CITY_KEY]: citySeed({ city: null, lat: 52.531, lon: 13.409 }) });
+  assert.equal(await prayerCityStampPart(h2.deps), "geo:52.53,13.41");
 });
 
 test("prayerCityStampPart: hiç kayıt yok → '-'", async () => {
