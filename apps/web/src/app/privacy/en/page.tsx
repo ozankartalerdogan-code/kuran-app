@@ -14,7 +14,7 @@ export default function PrivacyEnPage() {
     <main lang="en" className="mx-auto max-w-3xl px-4 py-10 text-stone-700 dark:text-stone-300 sm:px-6 [&_a]:font-medium [&_a]:text-navy-700 [&_a]:underline [&_a]:underline-offset-2 dark:[&_a]:text-navy-300 [&_li]:pl-1 [&_ol]:ml-6 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_p]:mt-3 [&_p]:leading-7 [&_strong]:font-semibold [&_strong]:text-stone-900 dark:[&_strong]:text-stone-100 [&_ul]:ml-6 [&_ul]:list-disc [&_ul]:space-y-1.5">
       <p className="mb-4 text-sm"><Link href="/privacy" hrefLang="tr" lang="tr">Türkçe</Link></p>
       <h1 className="font-display text-3xl font-bold tracking-tight text-navy-900 dark:text-stone-50">Privacy Policy</h1>
-      <p className="mb-10 text-sm text-stone-500 dark:text-stone-400">Last updated: November 14, 2026</p>
+      <p className="mb-10 text-sm text-stone-500 dark:text-stone-400">Last updated: December 2, 2026</p>
 
       <p><strong>Developer:</strong> Kartal Studio<br/>
       <strong>Contact:</strong> kuranyolu.iletisim@gmail.com<br/>
@@ -35,12 +35,12 @@ export default function PrivacyEnPage() {
         <li>Quran completion tracking and reading position (bookmark)</li>
         <li>Lesson and Arabic alphabet learning progress</li>
         <li>Daily streak information</li>
-        <li>Some app preferences (night mode, font size, tajweed)</li>
+        <li>Some app preferences (night mode, font size, tajweed, Arabic display)</li>
       </ul>
       <p>This data is primarily stored on your device. The relevant verse keys may be sent to the app API to display the translations and verse information for verses you have favorited or added notes to.</p>
       <p><strong>Cloud backup (Firebase):</strong> The data above is backed up using Google Firebase (Cloud Firestore) so that your progress is not lost if you uninstall and reinstall the app or switch to a new device. This backup is linked to <strong>an anonymous identity</strong> (Firebase Anonymous Authentication) created without requesting any identifying information such as your name, email address, or phone number. Access to your backup is restricted by security rules to your anonymous identity alone; data is encrypted in transit using HTTPS. Backup content, including your note text, is not used for advertising, profiling, or analytics and is not shared with third parties. You can permanently delete your backup and anonymous account from within the app at any time (see <a href="#account-deletion">&quot;Account and Data Deletion&quot;</a> below).</p>
       <p><strong>Device system backup:</strong> If your device's system backup feature is enabled, this on-device data may also be backed up automatically: to the Google Drive account linked to your device on Android, or to your iCloud account on iOS. This backup is managed by Google or Apple and can be turned off in your device settings.</p>
-      <p><strong>Location data:</strong> Approximate location (at the city level) is used for prayer times and the qibla direction; precise (GPS) location is not used. The qibla direction is calculated entirely on your device. For prayer times, your location is rounded to roughly 1 km and sent to our app server, which uses it only to find the nearest city of the <strong>Presidency of Religious Affairs of Türkiye (Diyanet)</strong> and then fetches that city's times from Diyanet (your location is not sent to Diyanet). If this service is unavailable or there is no Diyanet city near you, your approximate location is sent to the third-party service <strong>Aladhan.com</strong> instead (see &quot;Third-Party Services&quot; below). Your location is not recorded on our servers; it may only appear temporarily in the standard, short-lived request logs of our hosting provider (Vercel). The matched city and prayer times are stored on your device.</p>
+      <p><strong>Location data:</strong> Approximate location (at the city level) is used for prayer times and the qibla direction; precise (GPS) location is not used. The qibla direction is calculated entirely on your device. For prayer times, your location is rounded to roughly 1 km and sent to our app server, which uses it only to find the nearest city of the <strong>Presidency of Religious Affairs of Türkiye (Diyanet)</strong> and then fetches that city's times from Diyanet (your location is not sent to Diyanet). If this service is unavailable or there is no Diyanet city near you, your approximate location (rounded to roughly 1 km) is sent to the third-party service <strong>Aladhan.com</strong> for fallback prayer times (see &quot;Third-Party Services&quot; below). If you have not chosen a city manually, your rounded location may be passed to your device&apos;s operating system location service (Apple/Google) to display the city name. Your location is not recorded on our servers; it may only appear temporarily in the standard, short-lived request logs of our hosting provider (Vercel). The matched city and prayer times are stored on your device. (On the website&apos;s qibla page only, OpenStreetMap Nominatim is used for the location name.)</p>
       <p><strong>Search data:</strong> When you use the search feature in the app, your search query may be sent to the app server solely to retrieve search results. Search queries are not used for ad targeting or user profiling; search text is not sent to Firebase Analytics.</p>
       <p><strong>Advertising ID:</strong> The app does not contain ads and does not collect your advertising ID.</p>
       <p><strong>Microphone:</strong> The app does not request microphone access or record audio.</p>
@@ -60,10 +60,11 @@ export default function PrivacyEnPage() {
         <li><strong>Firebase Analytics</strong> — Usage statistics (<a href="https://policies.google.com/privacy" target="_blank">Google Privacy Policy</a>)</li>
         <li><strong>Firebase Authentication</strong> — Anonymous identity for linking the cloud backup specifically to you (<a href="https://firebase.google.com/support/privacy" target="_blank">Firebase Privacy Policy</a>)</li>
         <li><strong>Cloud Firestore</strong> — Cloud backup storage (<a href="https://firebase.google.com/support/privacy" target="_blank">Firebase Privacy Policy</a>)</li>
-        <li><strong>Sentry</strong> — Error reporting (<a href="https://sentry.io/privacy/" target="_blank">Sentry Privacy Policy</a>)</li>
+        <li><strong>Sentry</strong> — Error reporting and performance monitoring; search text and location data are scrubbed from these reports (<a href="https://sentry.io/privacy/" target="_blank">Sentry Privacy Policy</a>)</li>
         <li><strong>Diyanet (Presidency of Religious Affairs of Türkiye)</strong> — Prayer times (per city; your location is not sent)</li>
         <li><strong>Aladhan.com</strong> — Fallback prayer times API (<a href="https://aladhan.com/privacy" target="_blank">Aladhan Privacy Policy</a>)</li>
         <li><strong>Vercel</strong> — App server (hosting) (<a href="https://vercel.com/legal/privacy-policy" target="_blank">Vercel Privacy Policy</a>)</li>
+        <li><strong>Upstash</strong> — API rate limiting and abuse prevention; IP address is processed only briefly (60 seconds) and is not stored</li>
         <li><strong>Turso</strong> — Database (<a href="https://turso.tech/privacy" target="_blank">Turso Privacy Policy</a>)</li>
       </ul>
 
