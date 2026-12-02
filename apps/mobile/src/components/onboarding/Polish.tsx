@@ -12,8 +12,10 @@ export function Icon({ name, size = 22, color }: { name: IconName; size?: number
 export function Entrance({ children, style, active = true }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; active?: boolean }) {
   const progress = useSharedValue(0);
   useEffect(() => { progress.value = active ? withTiming(1, { duration: 180, reduceMotion: ReduceMotion.System }) : 0; }, [active, progress]);
-  const animation = useAnimatedStyle(() => ({ opacity: progress.value, transform: [{ translateY: 6 * (1 - progress.value) }] }));
-  return <Animated.View style={[style, animation]}>{children}</Animated.View>;
+  // Görünürlük düz stilde: Reanimated opacity'si sistem dialogu (konum doğruluğu, izin) sonrası 0'da takılıp
+  // kartı yeri boş kalacak şekilde gizliyordu (katlanabilir emülatörde görüldü). Animasyon yalnız kaymada.
+  const animation = useAnimatedStyle(() => ({ transform: [{ translateY: 6 * (1 - progress.value) }] }));
+  return <Animated.View style={[style, { opacity: active ? 1 : 0 }, animation]}>{children}</Animated.View>;
 }
 export function SelectionSurface({ selected, disabled, children }: { selected: boolean; disabled: boolean; children: React.ReactNode }) {
   const c = useColors(), progress = useSharedValue(selected ? 1 : 0);
