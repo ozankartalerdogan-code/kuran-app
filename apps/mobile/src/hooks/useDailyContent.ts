@@ -57,6 +57,7 @@ export interface UseDailyContentResult {
   hijriDate: HijriDate | null;
   prayerCity: string;
   nextPrayer: { key: string; label: string; time: string; remainingMin: number } | null;
+  prayerDate: string | null;
   PRAYER_LABELS: Record<string, string>;
   loading: boolean;
   verseLoading: boolean;
@@ -214,6 +215,8 @@ export function useDailyContent(): UseDailyContentResult {
         onSuccess();
       }, onError,
     );
+    // 14 gün sonrası sonraki aydaysa o ayı önceden indir (ay geçişinde widget boş kalmasın).
+    void getPrayerDayRepository().ensureDays(context, [addDaysYmd(today, 14)]).catch(() => {});
   }, []);
 
   const load = useCallback(async () => {
@@ -497,6 +500,7 @@ export function useDailyContent(): UseDailyContentResult {
     hijriDate,
     prayerCity,
     nextPrayer,
+    prayerDate: prayerWindow?.date ?? null,
     PRAYER_LABELS,
     loading,
     verseLoading,

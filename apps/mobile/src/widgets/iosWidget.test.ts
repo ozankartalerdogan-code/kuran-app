@@ -5,6 +5,7 @@ import * as ts from "typescript";
 import * as homePrayer from "../lib/homePrayer.ts";
 import * as instants from "../lib/prayerInstant.ts";
 import * as diyanet from "../lib/diyanetPrayer.ts";
+import * as cityNamesEn from "../lib/cityNamesEn.ts";
 import { createPrayerDayRepository } from "../lib/prayerDayRepository.ts";
 import type { PrayerDayRecord } from "../lib/prayerDayRepository.ts";
 
@@ -26,6 +27,7 @@ function load(native: Record<string, unknown> = {}, os: "ios" | "android" = "ios
     "../lib/homePrayer": homePrayer,
     "../lib/prayerInstant": instants,
     "../lib/diyanetPrayer": diyanet,
+    "../lib/cityNamesEn": cityNamesEn,
     ...native,
   }) as typeof import("./namazWidgetData");
 

@@ -29,7 +29,8 @@ export function nextPrayerFromInstants(records: readonly PrayerDayRecord[], nowM
   for (const record of records) {
     for (const [key, atMs] of Object.entries(record.atMs)) {
       if (atMs > nowMs && (!next || atMs < next.atMs)) {
-        next = { key: key as PrayerKey, atMs, record, remainingMin: Math.ceil((atMs - nowMs) / 60_000) };
+        // Widget'larla tutarlı olması ve 1 dk altı "1 dk'dan az" dalının çalışması için aşağı yuvarla.
+        next = { key: key as PrayerKey, atMs, record, remainingMin: Math.floor((atMs - nowMs) / 60_000) };
       }
     }
   }

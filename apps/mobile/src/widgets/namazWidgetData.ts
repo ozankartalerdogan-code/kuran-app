@@ -1,6 +1,7 @@
 import { homeHijriDate, nextPrayerFromInstants } from "../lib/homePrayer";
 import { PRAYER_KEYS, addDaysYmd, formatHmInZone, prayerDateInZone } from "../lib/prayerInstant";
 import { titleCaseTr, isTurkeyCountry } from "../lib/diyanetPrayer";
+import { cityNameEn } from "../lib/cityNamesEn";
 import type { DiyanetCityRef } from "../lib/diyanetPrayer";
 import type { PrayerDayRecord } from "../lib/prayerDayRepository";
 import type { PrayerKey } from "../lib/prayerInstant";
@@ -132,7 +133,9 @@ export async function readPrayerWidgetSource(nowMs: number, dayOffsets: readonly
       { cityKey: `${manual ? "m" : "c"}${city.id}`, cityTimeZone: city.tz },
       dates,
     );
-    const name = titleCaseTr(city.name, isTurkeyCountry(city.country));
+    const isTurkey = isTurkeyCountry(city.country);
+    // İngilizce arayüzde Türkiye dışı Diyanet şehirleri için yerelleştirilmiş ad kullan.
+    const name = (lang === "en" && !isTurkey ? cityNameEn(city.id) : null) ?? titleCaseTr(city.name, isTurkey);
     return { lang, city: name, tz: city.tz, records, approximate: false };
   } catch {
     return { lang, city: "", tz: "", records: [] };
