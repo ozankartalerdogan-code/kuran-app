@@ -157,7 +157,6 @@ module.exports = {
           locationWhenInUsePermission: LOCATION_USAGE_TR,
           locationAlwaysAndWhenInUsePermission: false,
           locationAlwaysPermission: false,
-          motionUsagePermission: MOTION_USAGE_TR,
         },
       ],
       ['expo-sensors', { motionPermission: MOTION_USAGE_TR }],

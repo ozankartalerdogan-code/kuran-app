@@ -4,6 +4,7 @@ import {
   calcTiltFromRotation, calcTiltFromAccel, calcMagneticMagnitude,
   createWarningState, stepTilt, stepMagnetic, stepAccuracy,
   setLocationStale, selectActiveWarning, isSensorUnreliable,
+  nearKaaba, atKaaba, canAlignQibla, NEAR_KAABA_KM, AT_KAABA_KM,
 } from "./qiblaWarnings.ts";
 import type { QiblaWarningState } from "./qiblaWarnings.ts";
 
@@ -254,4 +255,30 @@ test("transitions are deterministic and do not mutate frozen input", () => {
   assert.notEqual(other.tilt, state.tilt);
   assert.notEqual(other.magnetic, state.magnetic);
   assert.notEqual(other.accuracy, state.accuracy);
+});
+
+test("nearKaaba and atKaaba thresholds", () => {
+  assert.equal(nearKaaba(null), false);
+  assert.equal(nearKaaba(NaN), false);
+  assert.equal(nearKaaba(-1), false);
+  assert.equal(nearKaaba(NEAR_KAABA_KM), false);
+  assert.equal(nearKaaba(NEAR_KAABA_KM - 0.01), true);
+  assert.equal(nearKaaba(0), true);
+
+  assert.equal(atKaaba(null), false);
+  assert.equal(atKaaba(AT_KAABA_KM), false);
+  assert.equal(atKaaba(AT_KAABA_KM - 0.001), true);
+  assert.equal(atKaaba(0), true);
+});
+
+test("canAlignQibla blocks alignment on stale or old location, sensor warning, near Kaaba, or no compass", () => {
+  const clean = createWarningState();
+  assert.equal(canAlignQibla(clean, null, 2400, true), true);
+  assert.equal(canAlignQibla(clean, null, 2400, true, false), true);
+  assert.equal(canAlignQibla(clean, null, 2400, true, true), false);
+  assert.equal(canAlignQibla(setLocationStale(clean, true), "stale_location", 2400, true), false);
+  assert.equal(canAlignQibla(setLocationStale(clean, true), "tilted", 2400, true), false);
+  assert.equal(canAlignQibla(clean, "tilted", 2400, true), false);
+  assert.equal(canAlignQibla(clean, null, 19.9, true), false);
+  assert.equal(canAlignQibla(clean, null, 2400, false), false);
 });
