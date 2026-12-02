@@ -53,9 +53,7 @@ function buildSections(s: Strings): { title: string; items: Item[] }[] {
         : []),
       { icon: "information-circle-outline", tone: "sky", label: s.aboutLabel, sub: s.aboutSub, route: "/hakkinda" },
       { icon: "lock-closed-outline", tone: "neutral", label: s.privacyLabel, sub: s.privacySub, route: "/gizlilik" },
-      ...(Platform.OS === "android"
-        ? [{ icon: "star-outline", tone: "amber", label: s.rateLabel, sub: s.rateSub, action: "rateApp" } satisfies Item]
-        : []),
+      { icon: "star-outline", tone: "amber", label: s.rateLabel, sub: Platform.OS === "ios" ? s.rateSubIos : s.rateSub, action: "rateApp" },
       { icon: "refresh-circle-outline", tone: "emerald", label: s.tourLabel, sub: s.tourSub, action: "restartTour" },
     ],
   },

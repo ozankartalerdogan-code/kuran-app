@@ -26,8 +26,7 @@ import { needsExactAlarmPermission, maybePromptExactAlarm } from "../src/lib/exa
 import { openExactAlarmSettings } from "../modules/exact-alarm";
 import { getManualCity } from "../src/lib/diyanetPrayer";
 import { diyanetDeps } from "../src/lib/diyanetPrayerDeps";
-
-const ISTANBUL = { lat: 41.0082, lng: 28.9784 };
+import { ISTANBUL_FALLBACK, withTimeout } from "../src/lib/prayerContextDeps";
 
 async function checkLocationFallback(): Promise<boolean> {
   try {
@@ -50,7 +49,7 @@ async function getUserLocation(): Promise<{ lat: number; lng: number; isFallback
   }
   const fallbackOrSaved = async () => {
     const saved = await getSavedCoords();
-    return saved ? { ...saved, isFallback: false } : { ...ISTANBUL, isFallback: true };
+    return saved ? { ...saved, isFallback: false } : { ...ISTANBUL_FALLBACK, isFallback: true };
   };
   try {
     const { status } = await withOverlayBusy(() => Location.requestForegroundPermissionsAsync());
@@ -59,10 +58,11 @@ async function getUserLocation(): Promise<{ lat: number; lng: number; isFallback
       await new Promise<void>(resolve => overlayAlert(t.locTitle, t.locDenied, [{ text: t.ok, onPress: () => resolve() }], { cancelable: true, onDismiss: resolve }));
       return fallbackOrSaved();
     }
-    const pos = await Promise.race([
+    const lastKnown = await Location.getLastKnownPositionAsync({ maxAge: 10 * 60 * 1000 }).catch(() => null);
+    const pos = lastKnown ?? await withTimeout(
       Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000)),
-    ]);
+      8000,
+    );
     if (!pos || !("coords" in pos)) {
       return fallbackOrSaved();
     }

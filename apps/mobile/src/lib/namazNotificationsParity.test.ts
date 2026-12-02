@@ -7,6 +7,7 @@ import * as method from "./prayerMethod.ts";
 import * as diyanet from "./diyanetPrayer.ts";
 import * as recovery from "./notificationRecovery.ts";
 import * as queue from "./serialQueue.ts";
+import * as locationCoords from "./locationCoords.ts";
 import { createPrayerDayRepository } from "./prayerDayRepository.ts";
 
 const ZONE = "Europe/Istanbul";
@@ -87,6 +88,7 @@ function setup(city = fixtures[0], options: { fail?: boolean; automatic?: boolea
   };
   const dependencies = {
     "./prayerMethod": method, "./serialQueue": queue, "./notificationRecovery": recovery,
+    "./locationCoords": locationCoords,
     "../tour/overlayBusy": { withOverlayBusy: (fn: any) => fn() },
     "expo-notifications": {
       SchedulableTriggerInputTypes: { DATE: "date", DAILY: "daily" },

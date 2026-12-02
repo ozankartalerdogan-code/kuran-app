@@ -1,4 +1,4 @@
-import { buildPrayerContext, getLocationSilent, rememberCoords, ISTANBUL_FALLBACK } from "./prayerContextDeps";
+import { buildPrayerContext, getLocationSilent, rememberCoords, savedCoordsOrIstanbul, withTimeout } from "./prayerContextDeps";
 import type { Coords } from "./prayerContextDeps";
 export { getSavedCoords, rememberCoords } from "./prayerContextDeps";
 import { SerialQueue, settleJobs } from "./serialQueue";
@@ -74,7 +74,7 @@ function localDayStr(d = new Date()): string {
 }
 
 // Konum izni yalnız kullanıcının başlattığı bildirim kurulumunda istenir.
-// Reddedilirse/hata olursa İstanbul kullanılır.
+// Reddedilirse/hata olursa kayıtlı son konum (yoksa İstanbul) kullanılır.
 async function getLocationRequesting(onPermissionsResolved: () => void): Promise<Coords> {
   const manual = await getManualCity(diyanetDeps());
   if (manual !== null) {
@@ -85,17 +85,18 @@ async function getLocationRequesting(onPermissionsResolved: () => void): Promise
     // GPS bekleyişi sayaca dahil, sistem izin penceresi dahil değildir.
     const { status } = await withOverlayBusy(() => Location.requestForegroundPermissionsAsync())
       .finally(onPermissionsResolved);
-    if (status !== "granted") return ISTANBUL_FALLBACK;
-    const pos = await Promise.race([
+    if (status !== "granted") return savedCoordsOrIstanbul();
+    const lastKnown = await Location.getLastKnownPositionAsync({ maxAge: 10 * 60 * 1000 }).catch(() => null);
+    const pos = lastKnown ?? await withTimeout(
       Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
-      new Promise<null>((r) => setTimeout(() => r(null), 8000)),
-    ]);
-    if (!pos || !("coords" in pos)) return ISTANBUL_FALLBACK;
+      8000,
+    );
+    if (!pos || !("coords" in pos)) return savedCoordsOrIstanbul();
     const c = { lat: pos.coords.latitude, lng: pos.coords.longitude };
     rememberCoords(c);
     return c;
   } catch {
-    return ISTANBUL_FALLBACK;
+    return savedCoordsOrIstanbul();
   }
 }
 
