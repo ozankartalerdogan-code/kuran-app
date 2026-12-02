@@ -132,7 +132,10 @@ export function createPrayerDayRepository(deps: PrayerDayRepoDeps) {
           if (cache.get(key)?.source === "diyanet" && r.source === "aladhan") continue;
           cache.set(key, freezeRecord({ ...r, revision: revision(r.source, r, r.atMs) }));
         }
+        const before = cache.size;
         prune();
+        // Budama kayıt sildiyse küçülmüş hâli diske yaz (ay isteği hiç gün yazmasa da).
+        if (cache.size < before) void persist();
       } catch { /* Storage is best effort; corrupt or unavailable storage is empty. */ }
     })();
   }
@@ -145,15 +148,15 @@ export function createPrayerDayRepository(deps: PrayerDayRepoDeps) {
     return writes;
   }
 
-  function put(context: PrayerContext, month: string, source: PrayerSource, input: PrayerDayInput) {
-    if (!validDate(input.sourceDate) || !input.sourceDate.startsWith(`${month}-`)) return;
+  function put(context: PrayerContext, month: string, source: PrayerSource, input: PrayerDayInput): boolean {
+    if (!validDate(input.sourceDate) || !input.sourceDate.startsWith(`${month}-`)) return false;
     const atMs = "atMs" in input ? input.atMs : "rawIso" in input
       ? (source === "diyanet" ? instantsFromDiyanetIso(input.rawIso) : null)
       : instantsFromWallTimes(input.sourceDate, input.times, context.cityTimeZone);
-    if (!validInstants(atMs)) return;
+    if (!validInstants(atMs)) return false;
     const key = keyOf(context, input.sourceDate);
     const previous = cache.get(key);
-    if (previous && source === "aladhan") return;
+    if (previous && source === "aladhan") return false;
     const nextRevision = revision(source, context, atMs);
     const record = freezeRecord({
       sourceDate: input.sourceDate, cityKey: context.cityKey, cityTimeZone: context.cityTimeZone,
@@ -163,13 +166,15 @@ export function createPrayerDayRepository(deps: PrayerDayRepoDeps) {
     });
     cache.set(key, record);
     prune();
-    if (previous?.revision === nextRevision) return;
-    for (const listener of [...listeners]) {
-      try {
-        listener({ cityKey: context.cityKey, cityTimeZone: context.cityTimeZone,
-          dates: [input.sourceDate], upgradedToDiyanet: previous?.source === "aladhan" && source === "diyanet" });
-      } catch { /* One consumer cannot interrupt the others or the month fill. */ }
+    if (previous?.revision !== nextRevision) {
+      for (const listener of [...listeners]) {
+        try {
+          listener({ cityKey: context.cityKey, cityTimeZone: context.cityTimeZone,
+            dates: [input.sourceDate], upgradedToDiyanet: previous?.source === "aladhan" && source === "diyanet" });
+        } catch { /* One consumer cannot interrupt the others or the month fill. */ }
+      }
     }
+    return true;
   }
 
   function fetchMonth(context: PrayerContext, month: string, source: PrayerSource): Promise<void> {
@@ -185,9 +190,16 @@ export function createPrayerDayRepository(deps: PrayerDayRepoDeps) {
         if (source === "diyanet") diyanetRetryAt.set(key, deps.nowMs() + 10 * 60 * 1000);
         throw error;
       }
-      if (source === "diyanet") diyanetRetryAt.delete(key);
-      for (const day of days) put(context, month, source, day);
-      await persist();
+      if (source === "diyanet") {
+        // getDiyanetDays hata fırlatmayıp boş döndüğünde de 10 dk bekle; kısmi dönüşte kurma.
+        if (days.length === 0) diyanetRetryAt.set(key, deps.nowMs() + 10 * 60 * 1000);
+        else diyanetRetryAt.delete(key);
+      }
+      let wrote = false;
+      for (const day of days) {
+        if (put(context, month, source, day)) wrote = true;
+      }
+      if (wrote) await persist();
     })();
     const settled = request.finally(() => { inflight.delete(key); });
     inflight.set(key, settled);
@@ -200,8 +212,11 @@ export function createPrayerDayRepository(deps: PrayerDayRepoDeps) {
     const dates: string[] = [];
     for (let date = `${month}-01`; date.startsWith(`${month}-`); date = addDaysYmd(date, 1)) dates.push(date);
     if (dates.every((date) => cache.get(keyOf(context, date))?.source === "diyanet")) return;
-    // A failed primary source still permits cached/offline data and the fallback.
-    try { await fetchMonth(context, month, "diyanet"); } catch { /* Try cache next. */ }
+    // Diyanet şehri yoksa (ör. geo: bağlamı) Diyanet adımını hiç çağırma.
+    if (context.diyanetCity && !context.cityKey.startsWith("geo:")) {
+      // A failed primary source still permits cached/offline data and the fallback.
+      try { await fetchMonth(context, month, "diyanet"); } catch { /* Try cache next. */ }
+    }
     for (const date of dates) {
       if (!cache.has(keyOf(context, date))) {
         try { await fetchMonth(context, month, "aladhan"); } catch {

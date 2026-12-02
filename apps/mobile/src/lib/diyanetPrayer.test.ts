@@ -257,16 +257,20 @@ test("ağ hatası + eski 'şehir yok' kaydı → undefined (kesin cevap değil)"
   assert.equal(city, undefined);
 });
 
-test("taze 'şehir yok' önbelleği 7 gün ağa çıkmadan kullanılır", async () => {
+test("taze 'şehir yok' önbelleği 1 gün ağa çıkmadan kullanılır, sonra yeniden sorgulanır", async () => {
   const h = makeDeps({
-    [DIYANET_CITY_KEY]: citySeed({ city: null, at: BASE - 2 * DAY_MS }),
+    [DIYANET_CITY_KEY]: citySeed({ city: null, at: BASE - 12 * HOUR_MS }),
   });
   h.setReply(() => ({ status: 200, body: { city: CITY } }));
 
-  const city = await resolveDiyanetCity(LAT, LON, OFFSET, h.deps);
-
-  assert.equal(city, null);
+  const fresh = await resolveDiyanetCity(LAT, LON, OFFSET, h.deps);
+  assert.equal(fresh, null);
   assert.equal(h.calls.length, 0);
+
+  h.setNow(BASE + 13 * HOUR_MS);
+  const expired = await resolveDiyanetCity(LAT, LON, OFFSET, h.deps);
+  assert.deepEqual(expired, CITY);
+  assert.equal(h.cityCalls().length, 1);
 });
 
 test("ay complete → ikinci çağrıda ağ yok; vakit/hicri/şehir dönüşümü doğru", async () => {

@@ -120,19 +120,31 @@ export function findNearestCity(
   lat: number,
   lon: number,
   cities: DiyanetCity[],
-  opts?: { maxKm?: number; utcOffsetMin?: number; offsetOf?: (tz: string) => number | null },
+  opts?: {
+    maxKm?: number;
+    utcOffsetMin?: number;
+    offsetOf?: (tz: string) => number | null;
+    offsetsOf?: (tz: string) => number[];
+  },
 ): { city: DiyanetCity; distanceKm: number } | null {
   const maxKm = opts?.maxKm ?? 50;
   const offsetOf = opts?.offsetOf;
+  const offsetsOf = opts?.offsetsOf;
   const utcOffsetMin = opts?.utcOffsetMin;
-  const filterByOffset = utcOffsetMin !== undefined && typeof offsetOf === "function";
+  const filterByOffset =
+    utcOffsetMin !== undefined && (typeof offsetsOf === "function" || typeof offsetOf === "function");
 
   let best: { city: DiyanetCity; distanceKm: number } | null = null;
 
   for (const city of cities) {
-    if (filterByOffset && offsetOf && utcOffsetMin !== undefined) {
-      const cityOffset = offsetOf(city.tz);
-      if (cityOffset !== null && cityOffset !== utcOffsetMin) continue;
+    if (filterByOffset && utcOffsetMin !== undefined) {
+      if (typeof offsetsOf === "function") {
+        const allowed = offsetsOf(city.tz);
+        if (allowed.length > 0 && !allowed.includes(utcOffsetMin)) continue;
+      } else if (typeof offsetOf === "function") {
+        const cityOffset = offsetOf(city.tz);
+        if (cityOffset !== null && cityOffset !== utcOffsetMin) continue;
+      }
     }
 
     const distanceKm = haversineKm(lat, lon, city.lat, city.lon);
@@ -189,6 +201,23 @@ export function tzOffsetMin(tz: string, at: Date): number | null {
   } catch {
     return null;
   }
+}
+
+const DST_WINDOW_MS = 2 * 3_600_000;
+
+/**
+ * Verilen saat diliminde `at` anı ve ±2 saat penceresindeki UTC ofsetlerini döndürür.
+ * Yaz/kış saati geçişi sırasında istemci ile sunucu arasındaki kısa süreli farkı tolere eder.
+ */
+export function tzOffsetsNear(tz: string, at: Date): number[] {
+  const offsets: number[] = [];
+  for (const deltaMs of [0, -DST_WINDOW_MS, DST_WINDOW_MS]) {
+    const offset = tzOffsetMin(tz, new Date(at.getTime() + deltaMs));
+    if (offset !== null && !offsets.includes(offset)) {
+      offsets.push(offset);
+    }
+  }
+  return offsets;
 }
 
 export function formatOffset(min: number): string {

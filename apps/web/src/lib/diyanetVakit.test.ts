@@ -12,6 +12,7 @@ import {
   parseDiyanetHijri,
   roundCoord,
   tzOffsetMin,
+  tzOffsetsNear,
   type DiyanetCity,
 } from "./diyanetVakit.ts";
 
@@ -136,6 +137,32 @@ test("findNearestCity: offsetOf null donerse sehir atlanmaz", () => {
   });
 
   assert.equal(nearest?.city.id, 1);
+});
+
+test("tzOffsetsNear: yaz/kis saati gecisinde +-2 saat icinde her iki ofseti dondurur", () => {
+  // Europe/Berlin 2026-03-29 01:00 UTC'de +60 -> +120 gecisi yapar.
+  const beforeTransition = tzOffsetsNear("Europe/Berlin", new Date("2026-03-29T00:15:00Z"));
+  assert.deepEqual(beforeTransition.sort((a, b) => a - b), [60, 120]);
+
+  const afterTransition = tzOffsetsNear("Europe/Berlin", new Date("2026-03-29T02:15:00Z"));
+  assert.deepEqual(afterTransition.sort((a, b) => a - b), [60, 120]);
+
+  // Normal gunde tek ofset doner.
+  assert.deepEqual(tzOffsetsNear("Europe/Berlin", new Date("2026-07-01T12:00:00Z")), [120]);
+  // Gecersiz saat dilimi bos dizi doner.
+  assert.deepEqual(tzOffsetsNear("Invalid/Zone", new Date("2026-07-01T12:00:00Z")), []);
+});
+
+test("findNearestCity: offsetsOf yaz saati gecisinde her iki ofseti kabul eder", () => {
+  const cities = [
+    city({ id: 1, name: "BERLIN", tz: "Europe/Berlin", lat: 52.52, lon: 13.41 }),
+  ];
+  const at = new Date("2026-03-29T00:30:00Z");
+  const offsetsOf = (tz: string) => tzOffsetsNear(tz, at);
+
+  assert.equal(findNearestCity(52.52, 13.41, cities, { utcOffsetMin: 60, offsetsOf })?.city.id, 1);
+  assert.equal(findNearestCity(52.52, 13.41, cities, { utcOffsetMin: 120, offsetsOf })?.city.id, 1);
+  assert.equal(findNearestCity(52.52, 13.41, cities, { utcOffsetMin: 180, offsetsOf }), null);
 });
 
 test("roundCoord: 2 ondaliga yuvarlar", () => {

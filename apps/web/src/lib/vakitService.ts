@@ -212,29 +212,34 @@ export function createVakitService(deps: {
     const cachedDays = [...cachedMap.values()].map((entry) => entry.day).sort(byDate);
     const isCompleteCache = cachedDays.length === expectedDays;
 
+    const now = deps.now();
+    const retryAfter = staleRetryAfter.get(key) ?? 0;
+
     if (isCompleteCache) {
-      const now = deps.now();
       const staleAfter = deps.staleAfterSeconds ?? COMPLETE_MONTH_STALE_SECONDS;
       const isStale = now - oldestFetchedAt(cachedMap) >= staleAfter;
-      const retryAfter = staleRetryAfter.get(key) ?? 0;
 
       if (!isStale || !isCurrentOrNextMonth(month, now) || now < retryAfter) {
         return { days: cachedDays, complete: true, fromCache: true };
       }
+    } else if (now < retryAfter) {
+      // Eksik/boş önbellekte de başarısız veya eksik upstream sonrası 5 dk bekle.
+      if (cachedDays.length > 0) {
+        return { days: cachedDays, complete: false, fromCache: true };
+      }
+      throw new UpstreamUnavailableError();
     }
 
     try {
       const loaded = await loadMonth(cityId, month, start, end, expectedDays, cachedMap);
-      if (isCompleteCache && loaded.updatedCount < expectedDays) {
+      if (!loaded.complete || (isCompleteCache && loaded.updatedCount < expectedDays)) {
         staleRetryAfter.set(key, deps.now() + STALE_RETRY_COOLDOWN_SECONDS);
       } else {
         staleRetryAfter.delete(key);
       }
       return { days: loaded.days, complete: loaded.complete, fromCache: false };
     } catch (error) {
-      if (isCompleteCache) {
-        staleRetryAfter.set(key, deps.now() + STALE_RETRY_COOLDOWN_SECONDS);
-      }
+      staleRetryAfter.set(key, deps.now() + STALE_RETRY_COOLDOWN_SECONDS);
       if (cachedDays.length > 0) {
         return { days: cachedDays, complete: isCompleteCache, fromCache: true };
       }
