@@ -748,7 +748,7 @@ export default function AyahDetailScreen() {
             variant="secondary"
             icon="chevron-back"
             label={ay.back}
-            onPress={() => router.back()}
+            onPress={handleBack}
             accessibilityLabel={ay.backA11y}
           />
         </View>

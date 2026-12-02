@@ -28,9 +28,10 @@ struct EmirRefreshIntent: AppIntent {
             nextIndex = 0
         }
 
-        let untilMs = current.endMs <= nowMs
-            ? nowMs + EmirCalculator.slotDurationMs
-            : current.endMs
+        // Tam saniyeye yuvarla: Date(ms/1000) → ms gidiş-dönüşünde kayan nokta kayması olmasın.
+        let untilMs = (current.endMs <= nowMs
+            ? (nowMs + EmirCalculator.slotDurationMs) / 1000.0
+            : current.endMs / 1000.0).rounded(.up) * 1000.0
 
         EmirWidgetPayload.saveRefreshState(
             EmirRefreshState(extraIndex: nextIndex, untilMs: untilMs)
@@ -177,12 +178,12 @@ struct EmirWidgetEntryView: View {
                         Text("↻")
                             .font(.system(size: 16))
                             .foregroundStyle(palette.textMuted)
-                            .frame(width: 44, height: 44)
+                            .frame(width: 44, height: 32)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    // Satır yüksekliğini büyütmeden 44x44 dokunma hedefini koru.
-                    .padding(.vertical, -12)
+                    // Satırı büyütmeden geniş dokunma hedefi; alta taşma ≤6 pt (Arapça satırına binmesin).
+                    .padding(.vertical, -6)
                     .padding(.trailing, -10)
                     .accessibilityLabel(state.refreshA11y)
                 }

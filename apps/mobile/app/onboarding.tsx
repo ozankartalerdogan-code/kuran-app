@@ -13,6 +13,7 @@ import { OnboardingFooter } from "../src/components/onboarding/OnboardingFooter"
 import { loadStartPreference, saveStartPreference, type StartPreference } from "../src/lib/startPreference";
 import { useAppTour } from "../src/tour/AppTourProvider";
 import { handleOnboardingBackPress, registerFocusedBackHandler } from "../src/tour/backHandlerPolicy";
+import { refreshWidgetNow, refreshPrayerWidgetsNow } from "../src/widgets/widgetRefresh";
 
 export default function OnboardingScreen() {
   const c = useColors(), t = useStrings(strings), lang = useLang(), insets = useSafeAreaInsets();
@@ -106,7 +107,7 @@ export default function OnboardingScreen() {
           <View style={{ flexDirection: "row", flexWrap: "wrap", padding: 4, borderRadius: 16, backgroundColor: c.cardAlt, marginLeft: "auto" }} accessibilityRole="radiogroup" accessibilityLabel={t.langA11y}>
             {(["tr", "en"] as const).map(l => <Pressable key={l} disabled={busy} accessibilityRole="radio"
               accessibilityState={{ checked: lang === l, disabled: busy }}
-              onPress={() => { if (!locked.current && lang !== l) void setLangPreference(l).catch(() => {}); }}
+              onPress={() => { if (!locked.current && lang !== l) void setLangPreference(l).then(() => Promise.all([refreshWidgetNow(), refreshPrayerWidgetsNow()])).catch(() => {}); }}
               style={{ minHeight: 48, minWidth: 48, paddingHorizontal: 12, paddingVertical: 12, borderRadius: 12, overflow: "hidden", justifyContent: "center", backgroundColor: busy ? c.cardAlt : lang === l ? c.actionBg : undefined }}>
               {({ pressed }) => <><PressShade pressed={pressed} primary={lang === l} /><Text style={{ fontSize: 14, lineHeight: 20, fontWeight: "600", color: busy ? c.textMuted : lang === l ? c.actionText : c.textSecondary }}>{l === "tr" ? "Türkçe" : "English"}</Text></>}
             </Pressable>)}

@@ -44,7 +44,9 @@ struct NamazTimelineProvider: TimelineProvider {
             entries.append(NamazTimelineEntry(date: entryDate, payload: validPayload))
         }
 
-        completion(Timeline(entries: entries, policy: .atEnd))
+        // Son girdiden 1 saat önce yenile: WidgetKit yenilemeyi ertelerse (Düşük Güç Modu, bütçe)
+        // geri sayım son dakikada donmasın.
+        completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(120 * 60))))
     }
 }
 

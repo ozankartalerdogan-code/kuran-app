@@ -248,7 +248,7 @@ struct AccessoryInlineNamazView: View {
 
     var body: some View {
         if let prayer = state.prayer {
-            Text("\(prayer.name) \(prayer.time)")
+            Text(prayer.approximate ? "\(prayer.name) \(prayer.time) (~)" : "\(prayer.name) \(prayer.time)")
                 .monospacedDigit()
         } else {
             Text("—")

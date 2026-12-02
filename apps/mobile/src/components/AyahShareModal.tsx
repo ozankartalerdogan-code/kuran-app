@@ -1,7 +1,7 @@
 import React, { useRef, useState } from "react";
 import {
   Modal, View, Text, TouchableOpacity, ScrollView,
-  ActivityIndicator, StyleSheet, useWindowDimensions,
+  ActivityIndicator, StyleSheet, useWindowDimensions, Platform,
 } from "react-native";
 import { useColors } from "../hooks/useColors";
 import { captureAndShareView } from "../lib/shareImage";
@@ -63,13 +63,23 @@ export function AyahShareModal({ visible, onClose, surahName, ayahNumber, arabic
     // veya metin paylaşımını seçebilir.
   };
 
-  const handleShareText = () => {
-    onClose();
+  // iOS: Modal kapanış animasyonu sürerken açılan paylaşım sayfası UIKit'te sessizce düşer;
+  // metin paylaşımı Modal tamamen kapandıktan sonra (onDismiss, yedek zamanlayıcı) açılır.
+  const pendingText = useRef(false);
+  const flushText = () => {
+    if (!pendingText.current) return;
+    pendingText.current = false;
     onShareText();
+  };
+  const handleShareText = () => {
+    if (Platform.OS !== "ios") { onClose(); onShareText(); return; }
+    pendingText.current = true;
+    onClose();
+    setTimeout(flushText, 600);
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} onDismiss={flushText}>
       <View style={m.backdrop}>
         <ScrollView contentContainerStyle={m.scrollContent} showsVerticalScrollIndicator={false}>
           {/* Yakalanan kart — collapsable={false}: Android'de view-shot için şart */}

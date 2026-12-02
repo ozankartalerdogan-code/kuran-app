@@ -859,7 +859,7 @@ export default function KibleScreen() {
 
         {/* Durum */}
         {compassOk === false && (
-          <Callout tone="error" style={s.infoBox}>{ks.noCompass}</Callout>
+          <Callout tone="error" style={s.infoBox}>{Platform.OS === "ios" && locationServicesOff ? ks.noCompassLocOff : ks.noCompass}</Callout>
         )}
         {compassOk === true && (
           <Callout tone="neutral" icon="compass-outline" style={s.infoBox}>

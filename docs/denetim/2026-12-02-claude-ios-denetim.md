@@ -29,3 +29,27 @@
 10. **Bildirim/arka plan:** 56 planlı bildirim < 64; planlamadan önce `cancelAll`; `timeSensitive` + entitlement; `expo-background-task` görevi global tanımlı, iOS'ta widget verisini de yazıyor; Android'e özgü widget görevi iOS'ta bilerek kapalı.
 
 Denetim tamamlandı.
+
+## Carbon ikinci görüşü (19:03–19:22) — Claude doğrulaması
+
+Rapor: `2026-12-02-carbon-ios-denetim.md`. Kodla tek tek karşılaştırıldı.
+
+**Düzeltildi:**
+- Ayet hata ekranı "Geri" `router.back()` → `handleBack` (widget'tan soğuk açılış + çevrimdışı: yığın boş, düğme çalışmıyordu; Android'de de geçerli).
+- Paylaşım modalı "Metin olarak paylaş": iOS'ta Share sayfası Modal kapanışından sonra (`onDismiss` + 600 ms yedek) açılır.
+- Kıble: iOS'ta Konum Servisleri kapalıyken heading gelmezse "manyetometre yok" yerine Konum Servislerini açma metni (`noCompassLocOff` TR/EN). Kendi raporumdaki 6. maddenin mesaj kısmı Carbon'la doğrulandı.
+- Karşılama ekranında dil değişince widget'lar yeniden yazılır.
+- Kilit ekranı satır içi widget'ta "(~)" (3. madde artık düzeltildi; yuvarlak tür hâlâ yok, yer yok).
+- Namaz widget'ı zaman çizelgesi `.atEnd` → `.after(+2 sa)` (3 sa'lik girdilerle 1 sa tampon).
+- Emir ↻ dokunma alanı 44×32, alta taşma 6 pt (Arapça satırına binmesin); ↻ bitiş anı tam saniyeye yuvarlanır.
+- TR widget adımları: "Araç Takımı Ekle" (Widget Ekle) — Apple'ın Türkçe arayüz terimi.
+
+**Bırakıldı / sonraya:**
+- iOS 18 Renkli (Tinted) mod ve StandBy'da orta Namaz widget'ının aktif vakit kutusu: muhtemel, cihazda görülmeden Swift tasarımına dokunulmadı.
+- 7 gün sonunda bildirimler dursa "uygulamayı aç" hatırlatması: yeni özellik, sonraki sürüm.
+- Widget galerisi cihaz dilini kullanıyor: düşük.
+- `CFBundleVersion` uzantı eşitliği: EAS remote autoIncrement yönetiyor; ilk TestFlight yüklemesinde kontrol.
+- `TARGETED_DEVICE_FAMILY "1,2"`, `GOOGLE_SERVICES_PLIST`: etkisiz (1.2.5 EAS iOS derlemesi bu ayarlarla geçti).
+- Sistem fontu Uthmani işaretleri: iki rapor aynı şüphede; ilk iPhone fırsatında bakılacak.
+
+Swift değişiklikleri derlenmedi; yalnız mevcut API'ler (`.after`, `.rounded(.up)`, `frame`) kullanıldı. tsc temiz, 710 test geçti.
