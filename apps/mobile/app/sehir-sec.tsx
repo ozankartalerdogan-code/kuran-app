@@ -69,7 +69,7 @@ export default function SehirSecScreen() {
         const context = await buildPrayerContext(coords.lat, coords.lng);
         if (!isCurrent()) return;
         const today = prayerDateInZone(context.nowMs, context.cityTimeZone);
-        await getPrayerDayRepository().ensureDays(context, [today, addDaysYmd(today, 1)]);
+        await getPrayerDayRepository().ensureDays(context, [today, addDaysYmd(today, 1), addDaysYmd(today, 14)]);
       } catch { /* Notification refresh can retry the repository read. */ }
     },
     complete: (city) => {

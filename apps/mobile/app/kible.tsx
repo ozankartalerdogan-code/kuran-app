@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import {
   View, Text, StyleSheet, ScrollView,
-  ActivityIndicator, Alert, useWindowDimensions, Linking, Animated, Easing, Platform, AccessibilityInfo,
+  ActivityIndicator, AppState, useWindowDimensions, Linking, Animated, Easing, Platform, AccessibilityInfo,
 } from "react-native";
-import { Stack, router } from "expo-router";
+import { Stack } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Location from "expo-location";
 import { Magnetometer, Accelerometer, DeviceMotion } from "expo-sensors";
@@ -12,19 +12,21 @@ import { useKeepAwakeSafe } from "../src/hooks/useKeepAwakeSafe";
 import { Ionicons } from "@expo/vector-icons";
 import { useColors } from "../src/hooks/useColors";
 import { Button, Callout, CloseButton, calloutColors, radius, space } from "../src/components/ui";
-import { useStrings, getStrings, fmt, localeTag, caps } from "../src/i18n";
+import { useStrings, fmt, localeTag, caps } from "../src/i18n";
 import kibleStrings from "../src/i18n/strings/kible";
 import { magneticDeclination } from "../src/lib/geomagnetism";
 import { calcQibla, calcDist } from "../src/lib/qiblaMath";
-import { chooseQuickFix } from "../src/lib/qiblaLocation";
+import { chooseQuickFix, isLocationOld } from "../src/lib/qiblaLocation";
 import { effectiveScreenRotation, headingForScreen } from "../src/lib/qiblaScreenRotation";
 import {
   createWarningState, selectActiveWarning, isSensorUnreliable, setLocationStale,
+  canAlignQibla, nearKaaba, atKaaba,
   stepAccuracy, stepTilt, stepMagnetic, calcTiltFromAccel, calcTiltFromRotation, calcMagneticMagnitude,
   type QiblaWarningKind, type QiblaWarningState,
 } from "../src/lib/qiblaWarnings";
 import { READING_MAX_WIDTH } from "../src/lib/layout";
-import { getSavedCoords, rememberCoords } from "../src/lib/namazNotifications";
+import { rememberCoords } from "../src/lib/namazNotifications";
+import { getSavedCoordsWithAge } from "../src/lib/prayerContextDeps";
 
 // ── Sabitler ──────────────────────────────────────────────────────────────────
 
@@ -131,10 +133,20 @@ export default function KibleScreen() {
   }, [strings, isTablet]);
   const dark = c.isDark;
   const [step, setStep]           = useState<Step>("locating");
+  const stepRef                   = useRef<Step>(step);
+  stepRef.current = step;
+  const [errorKind, setErrorKind] = useState<"no_location" | "services_off" | "permission">("no_location");
   const [permissionReady, setPermissionReady] = useState(false);
   const [qibla, setQibla]         = useState<number | null>(null);
   const [distance, setDistance]   = useState<number | null>(null);
+  const distanceRef               = useRef<number | null>(null);
   const [locationState, setLocationState] = useState<"fresh" | "updating" | "stale">("fresh");
+  const [locationServicesOff, setLocationServicesOff] = useState(false);
+  const locationServicesOffRef = useRef(false);
+  locationServicesOffRef.current = locationServicesOff;
+  const [isOldLocation, setIsOldLocation] = useState(false);
+  const isOldLocationRef = useRef(false);
+  const [appActive, setAppActive] = useState(AppState.currentState === "active");
   const refineRun = useRef(0);
   useEffect(() => {
     if (step !== "locating" || !permissionReady) return;
@@ -187,7 +199,14 @@ export default function KibleScreen() {
 
     // Hizalama: ibre ±ALIGN_DEG içindeyse → haptic (yalnız ilk girişte) + görsel vurgu
     const off = Math.min(needle0, 360 - needle0); // Kabe'den sapma, 0–180
-    const aligned = allowAlign && !isSensorUnreliable(activeWarningRef.current)
+    const aligned = allowAlign
+      && canAlignQibla(
+        warningStateRef.current,
+        activeWarningRef.current,
+        distanceRef.current,
+        compassOkRef.current !== false,
+        isOldLocationRef.current,
+      )
       && (alignedRef.current ? off <= UNALIGN_DEG : off <= ALIGN_DEG);
     if (aligned !== alignedRef.current) {
       alignedRef.current = aligned;
@@ -200,18 +219,35 @@ export default function KibleScreen() {
     }
   }, [needleAnim]);
 
+  // Eski konum gösterilirken updateNeedle/syncWarning'in anlık okuyabilmesi için ref ile state birlikte güncellenir.
+  const setOldLocation = useCallback((old: boolean) => {
+    const prevOld = isOldLocationRef.current;
+    isOldLocationRef.current = old;
+    setIsOldLocation(old);
+    if (prevOld && !old && gotData.current && qiblaRef.current !== null) {
+      updateNeedle(qiblaRef.current, ((headingRef.current % 360) + 360) % 360);
+    } else if (old && alignedRef.current) {
+      alignedRef.current = false;
+      setIsAligned(false);
+    }
+  }, [updateNeedle]);
+
   const syncWarning = useCallback((nextState: QiblaWarningState) => {
+    const prevCanAlign = canAlignQibla(
+      warningStateRef.current, activeWarningRef.current, distanceRef.current, compassOkRef.current !== false, isOldLocationRef.current,
+    );
     warningStateRef.current = nextState;
     const compassAvailable = compassOkRef.current !== false;
     const next = selectActiveWarning(nextState, compassAvailable);
-    if (next === activeWarningRef.current) return;
-    const wasUnreliable = isSensorUnreliable(activeWarningRef.current);
-    activeWarningRef.current = next;
-    setActiveWarning(next);
-    if (isSensorUnreliable(next) && alignedRef.current) {
+    const nextCanAlign = canAlignQibla(nextState, next, distanceRef.current, compassAvailable, isOldLocationRef.current);
+    if (next !== activeWarningRef.current) {
+      activeWarningRef.current = next;
+      setActiveWarning(next);
+    }
+    if (!nextCanAlign && alignedRef.current) {
       alignedRef.current = false;
       setIsAligned(false);
-    } else if (wasUnreliable && !isSensorUnreliable(next) && gotData.current && qiblaRef.current !== null) {
+    } else if (!prevCanAlign && nextCanAlign && gotData.current && qiblaRef.current !== null) {
       updateNeedle(qiblaRef.current, ((headingRef.current % 360) + 360) % 360);
     }
   }, [updateNeedle]);
@@ -226,7 +262,7 @@ export default function KibleScreen() {
   // Heading — Magnetometer (varsa, güvenilir) → yoksa watchHeadingAsync'e düş.
   useEffect(() => {
     syncWarning(setLocationStale(createWarningState(), warningStateRef.current.locationStale));
-    if (step !== "compass") return;
+    if (step !== "compass" || !appActive) return;
 
     let active = true;
     let screenRotation: number | undefined = 0;
@@ -424,7 +460,13 @@ export default function KibleScreen() {
 
     // 3 sn içinde veri gelmezse net bildir: donanım yok / no-mod=build sorunu
     const noDataTimer = setTimeout(() => {
-      if (active && !gotData.current) setCompassStatus(false);
+      if (active && !gotData.current) {
+        setCompassStatus(false);
+        // Pusula verisi yoksa ibreyi 0°'de bırakma; kuzeye göre kıble açısında sabitle.
+        if (qiblaRef.current !== null) {
+          updateNeedle(qiblaRef.current, 0, false);
+        }
+      }
     }, 3000);
 
     return () => {
@@ -437,18 +479,15 @@ export default function KibleScreen() {
       headingBuf.current = [];
       warningStateRef.current = setLocationStale(createWarningState(), warningStateRef.current.locationStale);
     };
-  }, [step, headingAnim, updateNeedle, syncWarning, setCompassStatus]);
-
-  // Pick ekranı yok — hata/iptal durumunda ana sayfaya dön, uyarı orada görünür
-  const goHome = useCallback(() => {
-    if (router.canGoBack()) router.back();
-    else router.replace("/");
-  }, []);
+  }, [step, appActive, headingAnim, updateNeedle, syncWarning, setCompassStatus]);
 
   // Konum al — Balanced doğruluk, 3 aşamalı fallback
   // force: "Konumu Yenile" — son bilinen konum taze olsa da yeni konum istenir (yolculukta eski konum kalmasın).
   const getLocation = useCallback(async (force = false) => {
     setLocationState("fresh");
+    setLocationServicesOff(false);
+    setOldLocation(false);
+    setErrorKind("no_location");
     syncWarning(setLocationStale(warningStateRef.current, false));
     setStep("locating");
     setPermissionReady(false);
@@ -457,30 +496,11 @@ export default function KibleScreen() {
     alignedRef.current = false;
     setIsAligned(false);
 
-    const permission = await Location.requestForegroundPermissionsAsync().catch(() => null);
-    if (!isCurrent()) return;
-    if (!permission) { setStep("error"); return; }
-    const { status } = permission;
-
-    if (status !== "granted") {
-      const t = getStrings(kibleStrings);
-      Alert.alert(
-        t.permTitle,
-        Platform.OS === "ios" ? t.permBodyIos : t.permBody,
-        [
-          { text: t.goSettings, onPress: () => Linking.openSettings() },
-          { text: t.ok, style: "cancel" },
-        ],
-      );
-      goHome();
-      return;
-    }
-    setPermissionReady(true);
-
     // Hesaplanan yönü ekrana uygular (anlık konum ve arka plan yenilemesi ortak kullanır).
     const apply = (c: { latitude: number; longitude: number }) => {
       const q = calcQibla(c.latitude, c.longitude);
       if (q === null) {
+        setErrorKind("no_location");
         setStep("error");
         return false;
       }
@@ -488,12 +508,51 @@ export default function KibleScreen() {
       declRef.current = magneticDeclination(c.latitude, c.longitude);
       qiblaRef.current = q;
       setQibla(q);
-      setDistance(calcDist(c.latitude, c.longitude));
+      const dist = calcDist(c.latitude, c.longitude);
+      distanceRef.current = dist;
+      setDistance(dist);
       setLocationState("fresh");
+      setLocationServicesOff(false);
+      setOldLocation(false);
       syncWarning(setLocationStale(warningStateRef.current, false));
-      if (gotData.current) updateNeedle(q, ((headingRef.current % 360) + 360) % 360);
+      if (gotData.current) {
+        updateNeedle(q, ((headingRef.current % 360) + 360) % 360);
+      } else if (compassOkRef.current === false) {
+        updateNeedle(q, 0, false);
+      }
       return true;
     };
+
+    const servicesEnabled = await Location.hasServicesEnabledAsync().catch(() => true);
+    if (!isCurrent()) return;
+    if (!servicesEnabled) {
+      const saved = await getSavedCoordsWithAge();
+      if (!isCurrent()) return;
+      const quick = chooseQuickFix(null, saved, Date.now());
+      if (quick && apply(quick.coords)) {
+        setLocationServicesOff(true);
+        setOldLocation(isLocationOld(quick.ageMs));
+        setLocationState("stale");
+        syncWarning(setLocationStale(warningStateRef.current, true));
+        setStep("compass");
+        return;
+      }
+      setErrorKind("services_off");
+      setStep("error");
+      return;
+    }
+
+    const permission = await Location.requestForegroundPermissionsAsync().catch(() => null);
+    if (!isCurrent()) return;
+    if (!permission) { setErrorKind("no_location"); setStep("error"); return; }
+    const { status } = permission;
+
+    if (status !== "granted") {
+      setErrorKind("permission");
+      setStep("error");
+      return;
+    }
+    setPermissionReady(true);
 
     const currentPosition = async (timeoutMs: number) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -511,10 +570,12 @@ export default function KibleScreen() {
     //    Pusula hemen açılır; konum eskiyse arka planda yenilenir.
     let last: Location.LocationObject | null = null;
     try { last = await Location.getLastKnownPositionAsync(); } catch { /* ignore */ }
-    const quick = chooseQuickFix(last, await getSavedCoords(), Date.now());
+    const quick = chooseQuickFix(last, await getSavedCoordsWithAge(), Date.now());
     if (!isCurrent()) return;
     if (quick) {
       if (!apply(quick.coords)) return;
+      const oldFix = isLocationOld(quick.ageMs);
+      setOldLocation(oldFix);
       setLocationState(quick.refine || force ? "updating" : "fresh");
       setStep("compass");
       if (!quick.refine && !force) return;
@@ -525,11 +586,13 @@ export default function KibleScreen() {
           if (!apply(pos.coords)) return;
           rememberCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
         } else {
+          setOldLocation(oldFix);
           setLocationState("stale");
           syncWarning(setLocationStale(warningStateRef.current, true));
         }
       } catch {
         if (!isCurrent()) return;
+        setOldLocation(oldFix);
         setLocationState("stale");
         syncWarning(setLocationStale(warningStateRef.current, true));
       }
@@ -559,6 +622,7 @@ export default function KibleScreen() {
     if (!isCurrent()) return;
 
     if (!coords) {
+      setErrorKind("no_location");
       setStep("error");
       return;
     }
@@ -566,7 +630,22 @@ export default function KibleScreen() {
     if (!apply(coords)) return;
     rememberCoords({ lat: coords.latitude, lng: coords.longitude });
     setStep("compass");
-  }, [goHome, updateNeedle, syncWarning]);
+  }, [updateNeedle, syncWarning, setOldLocation]);
+
+  // Arka planda sensörleri durdur; hata/izin ekranından Ayarlar'dan dönünce konumu tek sefer yeniden dene.
+  const prevAppStateRef = useRef(AppState.currentState);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (nextState) => {
+      const prevState = prevAppStateRef.current;
+      prevAppStateRef.current = nextState;
+      const activeNow = nextState === "active";
+      setAppActive(activeNow);
+      if (activeNow && prevState !== "active" && (stepRef.current === "error" || locationServicesOffRef.current)) {
+        void getLocation();
+      }
+    });
+    return () => sub.remove();
+  }, [getLocation]);
 
   // Ekrana girince doğrudan konumdan pusulaya geç (ana menüden tıklayınca)
   const autoStarted = useRef(false);
@@ -583,19 +662,24 @@ export default function KibleScreen() {
   const tailRotate    = needleAnim.interpolate({ inputRange: [0, 1], outputRange: ["180deg", "181deg"], extrapolate: "extend" }); // needle+180
 
   const sensorUnreliable = isSensorUnreliable(activeWarning);
+  const isNearKaaba = nearKaaba(distance);
+  const isAtKaaba = atKaaba(distance);
   const warningContent = activeWarning ? WARNING_CONTENT[activeWarning] : null;
   useEffect(() => {
     if (Platform.OS === "ios" && activeWarning !== null) {
       AccessibilityInfo.announceForAccessibility(ks[WARNING_CONTENT[activeWarning].a11y]);
     }
   }, [activeWarning, ks]);
-  const alignmentState = compassOk === true && !sensorUnreliable ? isAligned : null;
+  const alignmentState = compassOk === true && !sensorUnreliable && locationState !== "stale" && !isOldLocation && !isNearKaaba ? isAligned : null;
   const previousAlignment = useRef<boolean | null>(null);
-  const compassSummary = fmt(ks.compassSummary, {
-    degrees: Math.round(qibla ?? 0),
-    state: sensorUnreliable ? ks.alignmentPaused
-      : alignmentState === null ? ks.alignmentUnavailable : alignmentState ? ks.facingKaaba : ks.notFacingKaaba,
-  });
+  const degreesNorm = Math.round(qibla ?? 0) % 360;
+  const compassSummary = isAtKaaba
+    ? ks.atKaabaSummary
+    : fmt(ks.compassSummary, {
+        degrees: degreesNorm,
+        state: sensorUnreliable ? ks.alignmentPaused
+          : alignmentState === null ? ks.alignmentUnavailable : alignmentState ? ks.facingKaaba : ks.notFacingKaaba,
+      });
   useEffect(() => {
     const previous = previousAlignment.current;
     previousAlignment.current = alignmentState;
@@ -614,11 +698,16 @@ export default function KibleScreen() {
 
   // ── KONUM ALIYOR ──────────────────────────────────────────────────────────
   if (step === "error") {
+    const errorText = errorKind === "permission"
+      ? (Platform.OS === "ios" ? ks.permBodyIos : ks.permBody)
+      : errorKind === "services_off"
+        ? ks.locServicesOffBody
+        : ks.noLocBody;
     return (
       <>
         <Stack.Screen options={{ title: ks.screenTitle }} />
         <View style={[s.centered, { backgroundColor: c.bg, paddingBottom: insets.bottom, paddingHorizontal: space.gutter }]}>
-          <Callout tone="error" style={s.errorBox}>{ks.noLocBody}</Callout>
+          <Callout tone="error" style={s.errorBox}>{errorText}</Callout>
           <View style={s.errorActions}>
             <Button variant="secondary" label={ks.retry} onPress={() => { void getLocation(); }} />
             <Button variant="secondary" label={ks.goSettings} onPress={() => { void Linking.openSettings(); }} />
@@ -667,13 +756,30 @@ export default function KibleScreen() {
           </View>
         )}
 
+        {isNearKaaba && (
+          <View accessible accessibilityLiveRegion="polite" accessibilityLabel={ks.warnNearKaabaA11y}
+            style={[s.calibSlim, s.warningStrip, { backgroundColor: calib.bg, borderColor: calib.border }]}>
+            <Ionicons name="warning-outline" size={18} color={calib.text} accessible={false} importantForAccessibility="no" />
+            <Text style={[s.calibSlimText, { color: calib.text }]}>{ks.warnNearKaaba}</Text>
+          </View>
+        )}
+
         <Text style={[s.cityLabel, { color: c.text }]}>{ks.yourLocation}</Text>
         {distance != null && (
           <Text style={[s.distText, { color: c.textSecondary }]}>{fmt(ks.distanceToKaaba, { d: Math.round(distance).toLocaleString(localeTag()) })}</Text>
         )}
-        {locationState === "updating" && (
-          <Text style={[s.loadingSub, s.approx, { color: c.textSecondary }]} accessibilityLiveRegion="polite">{ks.approxLocation}</Text>
-        )}
+        {(() => {
+          const subNote = locationServicesOff
+            ? ks.locServicesOffNote
+            : locationState === "updating"
+              ? (isOldLocation ? ks.oldSavedLocation : ks.approxLocation)
+              : locationState === "stale" && (activeWarning !== "stale_location" || isOldLocation)
+                ? (isOldLocation ? ks.oldSavedLocation : ks.warnStaleLocation)
+                : null;
+          return subNote ? (
+            <Text style={[s.loadingSub, s.approx, { color: c.textSecondary }]} accessibilityLiveRegion="polite">{subNote}</Text>
+          ) : null;
+        })()}
 
         {/* Pusula — dönen gül (dış, K/G/D/B) + sabit lubber + iç Kabe ibresi */}
         <View style={[s.compassArea, landscapeTablet && s.compassAreaLandscape]}>
@@ -731,7 +837,16 @@ export default function KibleScreen() {
 
         {/* Açı */}
         <View style={[s.badge, landscapeTablet && s.badgeLandscape, isAligned ? { backgroundColor: c.greenBg, borderColor: c.greenBorder } : { backgroundColor: c.card, borderColor: c.border }]}>
-          <Text accessible accessibilityLabel={compassSummary} maxFontSizeMultiplier={1.3} style={[s.badgeNum, { color: isAligned ? c.greenText : c.text }]}>{Math.round(qibla ?? 0)}°</Text>
+          <Text
+            accessible
+            accessibilityLabel={compassSummary}
+            maxFontSizeMultiplier={1.3}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            style={[isAtKaaba ? s.badgeAtKaaba : s.badgeNum, { color: isAligned ? c.greenText : c.text }]}
+          >
+            {isAtKaaba ? ks.atKaaba : `${degreesNorm}°`}
+          </Text>
           <View style={s.badgeSubRow} accessible={false} importantForAccessibility="no-hide-descendants">
             {isAligned && <Ionicons name="checkmark-circle" size={14} color={c.greenText} />}
             <Text maxFontSizeMultiplier={1.3} style={[s.badgeSub, { color: isAligned ? c.greenText : c.textSecondary }]}>
@@ -744,7 +859,7 @@ export default function KibleScreen() {
 
         {/* Durum */}
         {compassOk === false && (
-          <Callout tone="error" style={s.infoBox}>{ks.noCompass}</Callout>
+          <Callout tone="error" style={s.infoBox}>{Platform.OS === "ios" && locationServicesOff ? ks.noCompassLocOff : ks.noCompass}</Callout>
         )}
         {compassOk === true && (
           <Callout tone="neutral" icon="compass-outline" style={s.infoBox}>
@@ -864,6 +979,7 @@ const s = StyleSheet.create({
     alignItems: "center", borderWidth: 1,
   },
   badgeNum: { fontSize: 38, fontWeight: "800", letterSpacing: 0.5 },
+  badgeAtKaaba: { fontSize: 22, fontWeight: "800", letterSpacing: 0.3 },
   badgeSubRow: { flexDirection: "row", alignItems: "center", gap: space.xxs, marginTop: 1, minHeight: 16 },
   badgeSub: { fontSize: 11, fontWeight: "600", letterSpacing: 0.5, textTransform: "uppercase", flexShrink: 1 },
 

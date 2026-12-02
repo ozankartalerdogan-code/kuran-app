@@ -1,6 +1,6 @@
 {
   "sonGuncelleme": "Last Updated",
-  "tarih": "November 14, 2026",
+  "tarih": "December 2, 2026",
   "meta": {
     "gelistirici": "Developer",
     "gelistiriciAdi": "Kartal Studio",
@@ -58,7 +58,7 @@
         },
         {
           "tip": "madde",
-          "metin": "Some app preferences (night mode, font size, tajweed)"
+          "metin": "Some app preferences (night mode, font size, tajweed, Arabic display)"
         },
         {
           "tip": "paragraf",
@@ -96,7 +96,7 @@
               "kalin": true
             },
             {
-              "metin": "Approximate location (at the city level) is used for prayer times and the qibla direction; precise (GPS) location is not used. The qibla direction is calculated entirely on your device. For prayer times, your location is rounded to roughly 1 km and sent to our app server, which uses it only to find the nearest city of the Presidency of Religious Affairs of Türkiye (Diyanet) and then fetches that city's times from Diyanet (your location is not sent to Diyanet). If this service is unavailable or there is no Diyanet city near you, your approximate location is sent to the third-party service Aladhan.com instead. Your location is not recorded on our servers; it may only appear temporarily in the standard, short-lived request logs of our hosting provider (Vercel). The matched city and prayer times are stored on your device."
+              "metin": "Approximate location (at the city level) is used for prayer times and the qibla direction; precise (GPS) location is not used. The qibla direction is calculated entirely on your device. For prayer times, your location is rounded to roughly 1 km and sent to our app server, which uses it only to find the nearest city of the Presidency of Religious Affairs of Türkiye (Diyanet) and then fetches that city's times from Diyanet (your location is not sent to Diyanet). If this service is unavailable or there is no Diyanet city near you, your approximate location (rounded to roughly 1 km) is sent to the third-party service Aladhan.com for fallback prayer times. If you have not chosen a city manually, your rounded location may be passed to your device's operating system location service (Apple/Google) to display the city name. Your location is not recorded on our servers; it may only appear temporarily in the standard, short-lived request logs of our hosting provider (Vercel). The matched city and prayer times are stored on your device."
             }
           ]
         },
@@ -189,7 +189,7 @@
         },
         {
           "tip": "madde",
-          "metin": "Sentry — Error reporting"
+          "metin": "Sentry — Error reporting and performance monitoring (search text and location data are scrubbed from these reports)"
         },
         {
           "tip": "madde",
@@ -202,6 +202,10 @@
         {
           "tip": "madde",
           "metin": "Vercel — App server (hosting)"
+        },
+        {
+          "tip": "madde",
+          "metin": "Upstash — API rate limiting and abuse prevention (IP address is processed only briefly for 60 seconds and is not stored)"
         },
         {
           "tip": "madde",

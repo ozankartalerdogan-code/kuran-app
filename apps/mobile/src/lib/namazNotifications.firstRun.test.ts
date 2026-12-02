@@ -13,16 +13,27 @@ function deferred<T>() {
 const flush = async () => { for (let i = 0; i < 50; i++) await Promise.resolve(); };
 
 // Gerçek kuyruk ve izin/GPS akışı; yalnız native, depo ve ağ sınırları stub.
-function harness(manual = false) {
+function harness(opts: boolean | { manual?: boolean; savedCoords?: { lat: number; lng: number } | null; timeout?: boolean } = false) {
+  const { manual = false, savedCoords = null, timeout = false } = typeof opts === "boolean" ? { manual: opts } : opts;
   const notification = deferred<{ status: string }>();
   const location = deferred<{ status: string }>();
   const gps = deferred<never>();
   const events: string[] = [];
+  const contextCoords: Array<{ lat: number; lng: number }> = [];
   const noop = async () => {};
   const modules: Record<string, unknown> = {
     "./serialQueue": { SerialQueue, settleJobs },
     "./prayerContextDeps": { ISTANBUL_FALLBACK: { lat: 41, lng: 29 },
-      buildPrayerContext: async () => { events.push("network"); throw new Error("offline"); } },
+      savedCoordsOrIstanbul: async () => savedCoords ?? { lat: 41, lng: 29 },
+      withTimeout: async <T>(p: Promise<T>) => {
+        events.push("gps-timeout");
+        return timeout ? null : p;
+      },
+      buildPrayerContext: async (lat: number, lng: number) => {
+        contextCoords.push({ lat, lng });
+        events.push("network");
+        throw new Error("offline");
+      } },
     "../tour/overlayBusy": { withOverlayBusy: (fn: () => unknown) => fn() },
     "expo-device": { isDevice: true },
     "expo-notifications": {
@@ -32,6 +43,7 @@ function harness(manual = false) {
     },
     "expo-location": { Accuracy: { Balanced: 1 },
       requestForegroundPermissionsAsync: () => { events.push("location"); return location.promise; },
+      getLastKnownPositionAsync: async () => null,
       getCurrentPositionAsync: () => { events.push("gps"); return gps.promise; } },
     "react-native": { Platform: { OS: "ios" } },
     "./storage": { storage: { getString: async () => null, getJSON: async () => null,
@@ -40,9 +52,10 @@ function harness(manual = false) {
       prayerCityStampPart: async () => "manual" },
     "./diyanetPrayerDeps": { diyanetDeps: () => ({}) },
     "./prayerDayRepositoryDeps": { getPrayerDayRepository: () => ({ subscribe: () => () => {} }) },
-    "../i18n": { getLang: () => "tr" },
+    "../i18n": { getLang: () => "tr", languageReady: Promise.resolve() },
     "./timeZone": { deviceTimeZone: () => "Europe/Istanbul" },
     "../../modules/exact-alarm": { canScheduleExactAlarms: () => true },
+    "./notificationRecovery": { createCitySyncGate: () => ({ tryStart: () => true, cancel: () => {}, finish: () => {} }) },
   };
   const source = readFileSync(new URL("./namazNotifications.ts", import.meta.url), "utf8");
   const compiled = ts.transpileModule(source, {
@@ -54,7 +67,7 @@ function harness(manual = false) {
     () => { events.push("gps-timeout"); return 0; },
   );
   const api = mod.exports as typeof import("./namazNotifications");
-  return { api, events, notification, location, gps };
+  return { api, events, contextCoords, notification, location, gps };
 }
 
 test("izin pencereleri sayacı başlatmaz; GPS ve ağ izin yanıtından sonra gelir", async () => {
@@ -106,4 +119,17 @@ test("kuyruk izinleri seri tutar ve seçenek vermeyen çağıran çalışır", a
   assert.deepEqual(await Promise.all([first, second]), ["denied", "denied"]);
   assert.equal(resolved, 1);
   assert.deepEqual(h.events, ["notification", "notification"]);
+});
+
+test("GPS zaman aşımında kayıtlı konum varsa İstanbul değil o kullanılır", async () => {
+  const saved = { lat: 39.9334, lng: 32.8597 };
+  const h = harness({ savedCoords: saved, timeout: true });
+  const run = h.api.enablePrayerNotificationsFirstRun();
+  await flush();
+  h.notification.resolve({ status: "granted" });
+  await flush();
+  h.location.resolve({ status: "granted" });
+  assert.equal(await run, "error");
+  assert.deepEqual(h.events, ["notification", "location", "gps", "gps-timeout", "network"]);
+  assert.deepEqual(h.contextCoords, [saved]);
 });

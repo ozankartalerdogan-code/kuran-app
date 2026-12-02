@@ -10,7 +10,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mushafMetniHazirla } from "./mushafText.ts";
+import { mushafMetniHazirla, vakifBosluguKoru } from "./mushafText.ts";
 
 test("KFGQPC glifi olmayan üç işaret kendi karşılığına eşlenir", () => {
   // Fontun bu üç cmap yuvasında gerçek glif yok; yerlerinde satır içi
@@ -60,4 +60,13 @@ test("hiçbir işaret silinmez — yalnız yerine kondu", () => {
   // Harf iskeleti (işaretler atılınca kalan) değişmemeli: hat aynı.
   const iskelet = (s: string) => s.replace(/[\p{Mn}]/gu, "");
   assert.equal(iskelet(hazir), iskelet(metin), "harfler değişmemeli");
+});
+
+test("vakifBosluguKoru: vakıf öncesi boşluk NBSP olur, yuvarlak sıfır ve uzunluk korunur", () => {
+  const girdi = "يُعَقِّبْ ۚ يَـٰمُوسَىٰٓ قَالُوا۟";
+  const cikti = vakifBosluguKoru(girdi);
+  assert.equal(cikti.length, girdi.length);
+  assert.ok(cikti.includes(" ۚ"));
+  assert.ok(!cikti.includes(" ۚ"));
+  assert.ok(cikti.includes("ا۟"), "KFGQPC uyum tablosu widget'ta uygulanmamalı");
 });

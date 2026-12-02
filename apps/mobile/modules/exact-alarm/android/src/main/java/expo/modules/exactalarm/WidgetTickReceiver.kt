@@ -17,6 +17,15 @@ class WidgetTickReceiver : BroadcastReceiver() {
       intent.action != Intent.ACTION_MY_PACKAGE_REPLACED &&
       intent.action != AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED) return
 
+    if (intent.action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED) {
+      // İzin sistem ayarlarından değiştiğinde JS arka plan görevi doğrudan tetiklenemez;
+      // bir sonraki açılışta/arka plan yenilemesinde yeniden planlama yapılması için bayrak bırak.
+      context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        .edit()
+        .putBoolean(KEY_RESCHEDULE_NEEDED, true)
+        .apply()
+    }
+
     val manager = AppWidgetManager.getInstance(context)
     for (name in arrayOf("NamazSerit", "NamazOdak")) {
       // react-native-android-widget/app.plugin.js: default provider package.
@@ -37,6 +46,8 @@ class WidgetTickReceiver : BroadcastReceiver() {
 
   companion object {
     private const val REQUEST_CODE = 7202
+    internal const val PREFS_NAME = "exact_alarm_prefs"
+    internal const val KEY_RESCHEDULE_NEEDED = "reschedule_needed"
 
     private fun tickAction(context: Context) = "${context.packageName}.WIDGET_TICK"
 

@@ -1845,13 +1845,13 @@
       "evidenceGap": "Exact araştırma URL geçmişi korunmamıştır; kullanılan kaynakların tamamı kayıt bazında yeniden oluşturulamaz.",
       "artifacts": {
         "fileCount": 56,
-        "totalBytes": 3153987,
-        "sha256": "1bd1ea6d5c2ca4a9080edca73a0aa0660090a322064722926e6e53df3684dee0",
+        "totalBytes": 3154496,
+        "sha256": "983cad49eac3566d8c92be10b67c02297723e299bb54df23c6d77c3b319681bf",
         "files": [
           {
             "path": "apps/mobile/src/data/content/gizlilik.en.json",
-            "bytes": 11613,
-            "sha256": "4fccbb48ccf18970e2e48f9c868b9e69aea24bdf70f0b65095ae7b56391cc0a3"
+            "bytes": 12122,
+            "sha256": "b31894a4505b4f7504480ac832b34f48070cc8fd916878e86523504e41511347"
           },
           {
             "path": "apps/mobile/src/data/content/harf_i_tarif.en.json",

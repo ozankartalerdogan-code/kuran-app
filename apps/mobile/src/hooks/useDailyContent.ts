@@ -5,16 +5,17 @@ import { storage } from "../lib/storage";
 import * as Location from "expo-location";
 import { getStrings, getLang } from "../i18n";
 import prayerNameStrings from "../i18n/strings/prayerNames";
-import { getManualCity, isTurkeyCountry, titleCaseTr } from "../lib/diyanetPrayer";
+import { getManualCity, isTurkeyCountry, roundCoord2, titleCaseTr } from "../lib/diyanetPrayer";
 import { cityNameEn } from "../lib/cityNamesEn";
 import { diyanetDeps } from "../lib/diyanetPrayerDeps";
-import { buildPrayerContext, getHomeLocation } from "../lib/prayerContextDeps";
+import { buildPrayerContext, getHomeLocation, rememberCoords } from "../lib/prayerContextDeps";
 import { getPrayerDayRepository } from "../lib/prayerDayRepositoryDeps";
 import type { PrayerContext, PrayerDayRecord } from "../lib/prayerDayRepository";
 import { addDaysYmd, prayerDateInZone, formatHmInZone, intlZoneSupported, PRAYER_KEYS } from "../lib/prayerInstant";
 import { HOME_LOCATION_REFRESH_MS, homeHijriDate, nextPrayerFromInstants, shouldRefreshHomeLocation, watchHomePrayerDays } from "../lib/homePrayer";
 import { clearPrayerWidgetFallback, serializeFallbackSnapshot, writePrayerWidgetFallback } from "../widgets/prayerWidgetFallback";
 import { refreshPrayerWidgetsNow } from "../widgets/widgetRefresh";
+import { syncNotificationsForResolvedCity } from "../lib/namazNotifications";
 
 function prayerTime(atMs: number, zone: string): string {
   if (intlZoneSupported()) return formatHmInZone(atMs, zone);
@@ -56,6 +57,7 @@ export interface UseDailyContentResult {
   hijriDate: HijriDate | null;
   prayerCity: string;
   nextPrayer: { key: string; label: string; time: string; remainingMin: number } | null;
+  prayerDate: string | null;
   PRAYER_LABELS: Record<string, string>;
   loading: boolean;
   verseLoading: boolean;
@@ -167,7 +169,8 @@ export function useDailyContent(): UseDailyContentResult {
       syncFallback();
     };
     if (!context.cityKey.startsWith("m")) {
-      Location.reverseGeocodeAsync({ latitude: coords.lat, longitude: coords.lng })
+      // Gizlilik: ters geokodlamaya tam GPS yerine ~1 km hassasiyette yuvarlanmış koordinat gönderilir.
+      Location.reverseGeocodeAsync({ latitude: roundCoord2(coords.lat), longitude: roundCoord2(coords.lng) })
         .then(geo => {
           if (!isActive() || diyanetCityRef.current) return;
           const place = geo[0];
@@ -213,6 +216,11 @@ export function useDailyContent(): UseDailyContentResult {
         onSuccess();
       }, onError,
     );
+    // 14 gün sonrası sonraki aydaysa o ayı önceden indir (ay geçişinde widget boş kalmasın).
+    void getPrayerDayRepository()
+      .ensureDays(context, [addDaysYmd(today, 14)])
+      .then(() => { if (isActive()) return refreshPrayerWidgetsNow(); })
+      .catch(() => {});
   }, []);
 
   const load = useCallback(async () => {
@@ -402,6 +410,7 @@ export function useDailyContent(): UseDailyContentResult {
     try {
       const context = await buildPrayerContext(coords.lat, coords.lng);
       if (!isCurrent()) return;
+      void syncNotificationsForResolvedCity(context.cityKey).catch(() => {});
       lastLocationCheckRef.current = Date.now();
       watchPrayers(context, coords, isCurrent,
         () => {
@@ -443,8 +452,11 @@ export function useDailyContent(): UseDailyContentResult {
       if (!position || !isCurrent()) return;
       const coords = { lat: position.coords.latitude, lng: position.coords.longitude };
       if (coords.lat === previous.lat && coords.lng === previous.lon) return;
+      // Sıcak geçişte alınan gerçek OS konumu son bilinen konum olarak saklanır.
+      rememberCoords(coords);
       const context = await buildPrayerContext(coords.lat, coords.lng);
       if (!isCurrent() || await getManualCity(diyanetDeps()) || !isCurrent()) return;
+      void syncNotificationsForResolvedCity(context.cityKey).catch(() => {});
       if (!shouldRefreshHomeLocation(previous.cityKey, context.cityKey, lastCheck, now)) return;
       watchPrayers(context, coords, isCurrent, () => setPrayerLoading(false), () => setPrayerLoading(false));
     } catch { /* Keep the current card if location resolution fails. */ }
@@ -494,6 +506,7 @@ export function useDailyContent(): UseDailyContentResult {
     hijriDate,
     prayerCity,
     nextPrayer,
+    prayerDate: prayerWindow?.date ?? null,
     PRAYER_LABELS,
     loading,
     verseLoading,

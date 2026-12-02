@@ -7,7 +7,7 @@ import {
   decodeCities,
   findNearestCity,
   roundCoord,
-  tzOffsetMin,
+  tzOffsetsNear,
 } from "../../../../lib/diyanetVakit";
 
 const cities = decodeCities(citiesJson);
@@ -17,7 +17,7 @@ const CACHE_HEADERS = {
 };
 
 const NOT_FOUND_CACHE_HEADERS = {
-  "Cache-Control": "public, s-maxage=3600",
+  "Cache-Control": "public, s-maxage=60",
 };
 
 function parseNumber(value: string | null): number | null {
@@ -49,15 +49,19 @@ export async function GET(req: NextRequest) {
 
   // Intl biçimleyici pahalı: aynı istekte her saat dilimi için bir kez hesapla.
   const at = new Date();
-  const offsetCache = new Map<string, number | null>();
-  const offsetOf = (tz: string): number | null => {
-    if (!offsetCache.has(tz)) offsetCache.set(tz, tzOffsetMin(tz, at));
-    return offsetCache.get(tz) ?? null;
+  const offsetsCache = new Map<string, number[]>();
+  const offsetsOf = (tz: string): number[] => {
+    let cached = offsetsCache.get(tz);
+    if (!cached) {
+      cached = tzOffsetsNear(tz, at);
+      offsetsCache.set(tz, cached);
+    }
+    return cached;
   };
 
   const nearest = findNearestCity(roundCoord(lat), roundCoord(lon), cities, {
     maxKm: 50,
-    ...(off !== null ? { utcOffsetMin: off, offsetOf } : {}),
+    ...(off !== null ? { utcOffsetMin: off, offsetsOf } : {}),
   });
 
   if (nearest === null) {

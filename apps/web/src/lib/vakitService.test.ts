@@ -495,3 +495,62 @@ test("eski tam ay gecerli ve sonraki ay disindaysa Diyanet cagrilmaz", async () 
   assert.equal(twoMonthsAhead.complete, true);
   assert.equal(twoMonthsAhead.fromCache, true);
 });
+
+test("eksik/bos onbellekte upstream eksik veya bos donerse 5 dk bekleme uygulanir", async () => {
+  let now = 1_800_000_000;
+  let calls = 0;
+  const fake = makeStore([storedDay(11002, "2026-11-01")]);
+
+  const service = createVakitService({
+    store: fake.store,
+    fetchDateRange: async () => {
+      calls += 1;
+      if (calls === 1) return [];
+      return monthDates("2026-11").map((date) => rawDay(date));
+    },
+    normalize: normalizeDiyanetDay,
+    monthDateRange,
+    now: () => now,
+  });
+
+  const first = await service.getMonth(11002, "2026-11");
+  assert.equal(calls, 1);
+  assert.equal(first.complete, false);
+  assert.equal(first.days.length, 1);
+
+  now += 299;
+  const duringCooldown = await service.getMonth(11002, "2026-11");
+  assert.equal(calls, 1);
+  assert.equal(duringCooldown.fromCache, true);
+  assert.equal(duringCooldown.complete, false);
+
+  now += 1;
+  const afterCooldown = await service.getMonth(11002, "2026-11");
+  assert.equal(calls, 2);
+  assert.equal(afterCooldown.complete, true);
+  assert.equal(afterCooldown.fromCache, false);
+});
+
+test("bos onbellekte upstream hata verirse 5 dk icinde Diyanet cagrilmaz", async () => {
+  let now = 1_800_000_000;
+  let calls = 0;
+  const fake = makeStore();
+
+  const service = createVakitService({
+    store: fake.store,
+    fetchDateRange: async () => {
+      calls += 1;
+      throw new Error("diyanet kapali");
+    },
+    normalize: normalizeDiyanetDay,
+    monthDateRange,
+    now: () => now,
+  });
+
+  await assert.rejects(service.getMonth(11002, "2026-11"), UpstreamUnavailableError);
+  assert.equal(calls, 1);
+
+  now += 299;
+  await assert.rejects(service.getMonth(11002, "2026-11"), UpstreamUnavailableError);
+  assert.equal(calls, 1);
+});

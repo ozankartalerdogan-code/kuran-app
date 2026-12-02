@@ -8,7 +8,9 @@ import { PRAYER_KEYS, addDaysYmd, instantsFromDiyanetIso, instantsFromWallTimes 
 const DATE = "2026-11-18";
 const MONTH = "2026-11";
 const CONTEXT: PrayerContext = {
-  cityKey: "m34", lat: 41, lon: 29, cityTimeZone: "Europe/Istanbul",
+  cityKey: "m34",
+  diyanetCity: { id: 34, name: "İstanbul", state: "İstanbul", country: "Türkiye", tz: "Europe/Istanbul" },
+  lat: 41, lon: 29, cityTimeZone: "Europe/Istanbul",
   deviceTimeZone: "Europe/Istanbul", offMin: 180, nowMs: 100,
 };
 const WALL = { Fajr: "05:30", Sunrise: "07:00", Dhuhr: "12:30", Asr: "15:00", Maghrib: "18:00", Isha: "20:00" };
@@ -134,13 +136,15 @@ test("repository module has no value imports", () => {
 });
 
 test("Aladhan upgrades to Diyanet; broken listeners do not interrupt delivery; unsubscribe works", async () => {
+  let now = 123;
   let online = false;
-  const { repo } = setup({ fetchDiyanetMonth: async () => online ? DIYANET : [], fetchAladhanMonth: async () => ALADHAN });
+  const { repo } = setup({ nowMs: () => now, fetchDiyanetMonth: async () => online ? DIYANET : [], fetchAladhanMonth: async () => ALADHAN });
   const events: PrayerDayEvent[] = [];
   repo.subscribe(() => { throw new Error("consumer failed"); });
   const unsubscribe = repo.subscribe((event) => events.push(event));
   const fallback = await repo.getDayTimes(CONTEXT, DATE);
   online = true;
+  now += 10 * 60 * 1000;
   const primary = await repo.getDayTimes(CONTEXT, DATE);
   assert.equal(fallback?.source, "aladhan");
   assert.equal(primary?.source, "diyanet");
@@ -153,10 +157,12 @@ test("Aladhan upgrades to Diyanet; broken listeners do not interrupt delivery; u
 });
 
 test("late Aladhan cannot overwrite Diyanet, including persisted state", async () => {
+  let now = 123;
   const fallback = deferred<readonly PrayerDayInput[]>();
   const started = deferred<void>();
   let primaryCalls = 0;
   const { repo, stored } = setup({
+    nowMs: () => now,
     fetchDiyanetMonth: async () => ++primaryCalls === 1 ? [] : DIYANET,
     fetchAladhanMonth: () => { started.resolve(); return fallback.promise; },
   });
@@ -164,6 +170,7 @@ test("late Aladhan cannot overwrite Diyanet, including persisted state", async (
   repo.subscribe((event) => events.push(event));
   const first = repo.getDayTimes(CONTEXT, DATE);
   await started.promise;
+  now += 10 * 60 * 1000;
   const second = repo.getDayTimes(CONTEXT, DATE);
   // Primary commit happens before the second call joins the still pending fallback.
   const committed = deferred<void>();
@@ -290,4 +297,106 @@ test("global cap keeps three cities by latest fetch, with at most 62 days each, 
     fetchDiyanetMonth: async () => [], fetchAladhanMonth: async () => [] });
   await hydrated.repo.ensureMonth({ ...CONTEXT, cityKey: "m4" }, "2026-12");
   assert.equal(JSON.parse(hydrated.stored()!).records.some((r: any) => r.cityKey === "old"), false);
+});
+
+test("Diyanet empty response backs off for 10 minutes, skips persist, and retries after 10 minutes", async () => {
+  let now = 1000;
+  let diyanetCalls = 0;
+  let aladhanCalls = 0;
+  let storageSets = 0;
+  const { repo } = setup({
+    nowMs: () => now,
+    fetchDiyanetMonth: async () => {
+      diyanetCalls++;
+      return diyanetCalls === 1 ? [] : DIYANET;
+    },
+    fetchAladhanMonth: async () => {
+      aladhanCalls++;
+      return [];
+    },
+    storageSet: async () => {
+      storageSets++;
+    },
+  });
+
+  await repo.ensureMonth(CONTEXT, MONTH);
+  assert.equal(diyanetCalls, 1);
+  assert.equal(aladhanCalls, 1);
+  assert.equal(storageSets, 0);
+
+  now += 10 * 60 * 1000 - 1;
+  await repo.ensureMonth(CONTEXT, MONTH);
+  assert.equal(diyanetCalls, 1);
+
+  now += 1;
+  await repo.ensureMonth(CONTEXT, MONTH);
+  assert.equal(diyanetCalls, 2);
+  assert.equal(storageSets, 1);
+});
+
+test("Diyanet partial response does not set 10-minute backoff", async () => {
+  const now = 1000;
+  let diyanetCalls = 0;
+  const { repo } = setup({
+    nowMs: () => now,
+    fetchDiyanetMonth: async () => {
+      diyanetCalls++;
+      return DIYANET;
+    },
+    fetchAladhanMonth: async () => [],
+  });
+
+  await repo.ensureMonth(CONTEXT, MONTH);
+  await repo.ensureMonth(CONTEXT, MONTH);
+  assert.equal(diyanetCalls, 2);
+});
+
+test("geo: context or missing diyanetCity never calls Diyanet in ensureMonth", async () => {
+  let diyanetCalls = 0;
+  let aladhanCalls = 0;
+  const { repo } = setup({
+    fetchDiyanetMonth: async () => { diyanetCalls++; return DIYANET; },
+    fetchAladhanMonth: async () => { aladhanCalls++; return ALADHAN; },
+  });
+
+  const geoContext: PrayerContext = { ...CONTEXT, cityKey: "geo:41.00,29.00", diyanetCity: null };
+  assert.equal((await repo.getDayTimes(geoContext, DATE))?.source, "aladhan");
+
+  const noCityContext: PrayerContext = { ...CONTEXT, cityKey: "m34", diyanetCity: undefined };
+  assert.equal((await repo.getDayTimes(noCityContext, DATE))?.source, "aladhan");
+
+  assert.equal(diyanetCalls, 0);
+  assert.equal(aladhanCalls, 2);
+});
+
+test("hydrate persists cleaned snapshot when geo: or invalid records are dropped", async () => {
+  const validAtMs = instantsFromDiyanetIso(ISO)!;
+  const validRecord = {
+    sourceDate: DATE,
+    cityKey: "m34",
+    cityTimeZone: "Europe/Istanbul",
+    source: "diyanet",
+    revision: "old",
+    atMs: validAtMs,
+    hijri: null,
+    fetchedAt: 100,
+  };
+  const geoRecord = { ...validRecord, cityKey: "geo:41.00,29.00", source: "aladhan" };
+  const invalidRecord = { ...validRecord, sourceDate: "bad-date" };
+  let persistedJson: string | null = null;
+  let storageSets = 0;
+  const { repo } = setup({
+    storageGet: async () => JSON.stringify({ version: 1, records: [validRecord, geoRecord, invalidRecord] }),
+    storageSet: async (_key, json) => { storageSets++; persistedJson = json; },
+    fetchDiyanetMonth: async () => [],
+    fetchAladhanMonth: async () => [],
+  });
+  await repo.getDayTimes(CONTEXT, DATE);
+  // persist() inside hydrate is fire-and-forget; flush microtasks so storageSet settles.
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(storageSets, 1);
+  const saved = JSON.parse(persistedJson!);
+  assert.equal(saved.records.length, 1);
+  assert.equal(saved.records[0].cityKey, "m34");
 });

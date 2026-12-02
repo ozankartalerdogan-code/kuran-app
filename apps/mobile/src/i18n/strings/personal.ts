@@ -67,6 +67,7 @@ export default defineStrings({
     introOff: "İkisi de kapalı. Bildirim izni verilmediyse ilk kurulumda otomatik açılmamış olabilir; buradan açabilirsin. İkisi birbirinden bağımsızdır.",
     prayerNotifTitle: "Namaz Vakti Bildirimleri",
     prayerSubFallback: "İstanbul için bildirim planlandı (konum izni verilmedi)",
+    prayerSubManual: "{city} için bildirim planlandı",
     prayerSubLoc: "Bulunduğun konum için bildirim planlandı",
     prayerSubOff: "Her namaz vakti için, içinde namaz temalı ayet bulunan hatırlatma",
     prayerSwitchA11y: "Namaz vakti bildirimleri",
@@ -82,6 +83,8 @@ export default defineStrings({
     exactCardTitle: "⏰ Bildirimler gecikebilir",
     exactCardBody: "\"Alarmlar ve hatırlatıcılar\" izni kapalı olduğu için Android bildirimleri birkaç dakikadan bir saate kadar geciktirebilir. Tam vaktinde gelmesi için izni açabilirsin.",
     exactCardBtn: "İzni aç",
+    notifPermCardTitle: "Bildirim izni kapalı",
+    notifPermCardBody: "Bildirimler telefon ayarlarından kapalı. Açmadığın sürece namaz ve günlük ayet bildirimleri gelmez.",
   },
   en: {
     favLoadFail: "Couldn't load favorites.",
@@ -145,6 +148,7 @@ export default defineStrings({
     introOff: "Both are off. If notification permission wasn't granted, they may not have been turned on automatically at first setup; you can turn them on here. The two are independent of each other.",
     prayerNotifTitle: "Prayer Time Notifications",
     prayerSubFallback: "Notifications scheduled for Istanbul (location permission not granted)",
+    prayerSubManual: "Scheduled for {city}",
     prayerSubLoc: "Notifications scheduled for your current location",
     prayerSubOff: "A reminder for each prayer time, including a verse about prayer",
     prayerSwitchA11y: "Prayer time notifications",
@@ -160,5 +164,7 @@ export default defineStrings({
     exactCardTitle: "⏰ Notifications may be delayed",
     exactCardBody: "Because the \"Alarms & reminders\" permission is off, Android may delay notifications by a few minutes up to an hour. You can turn it on to get them right on time.",
     exactCardBtn: "Turn on",
+    notifPermCardTitle: "Notifications are turned off",
+    notifPermCardBody: "Notifications are turned off in your phone settings. Prayer and daily verse notifications won't arrive until you turn them on.",
   },
 });

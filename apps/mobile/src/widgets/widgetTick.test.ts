@@ -19,7 +19,7 @@ function load<T>(file: string, modules: Record<string, unknown>): T {
   return mod.exports as T;
 }
 const dataApi = load<typeof import("./namazWidgetData")>("./namazWidgetData.ts", {
-  "../lib/homePrayer": {}, "../lib/prayerInstant": {}, "../lib/diyanetPrayer": {},
+  "../lib/homePrayer": {}, "../lib/prayerInstant": {}, "../lib/diyanetPrayer": {}, "../lib/cityNamesEn": {},
 });
 
 function harness(atMs: number | null) {

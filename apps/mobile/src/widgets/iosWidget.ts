@@ -117,20 +117,36 @@ export async function writeIosWidgetPayload(nowMs = Date.now()): Promise<void> {
       };
     };
     if (!ExtensionStorage) return;
-    const [source, theme] = await Promise.all([
-      readPrayerWidgetSource(nowMs, DAY_OFFSETS),
-      readWidgetThemePreference(),
-    ]);
-    const payload = buildIosWidgetPayload({
-      records: source.records,
-      city: source.city,
-      tz: source.tz,
-      lang: source.lang,
-      theme,
-      nowMs,
-      approximate: source.approximate,
-    });
-    new ExtensionStorage(IOS_APP_GROUP).set(IOS_WIDGET_KEY, JSON.stringify(payload));
+    const storage = new ExtensionStorage(IOS_APP_GROUP);
+    const theme = await readWidgetThemePreference();
+
+    let lang: Lang = "tr";
+    try {
+      const source = await readPrayerWidgetSource(nowMs, DAY_OFFSETS);
+      lang = source.lang;
+      const payload = buildIosWidgetPayload({
+        records: source.records,
+        city: source.city,
+        tz: source.tz,
+        lang: source.lang,
+        theme,
+        nowMs,
+        approximate: source.approximate,
+      });
+      storage.set(IOS_WIDGET_KEY, JSON.stringify(payload));
+    } catch {
+      /* namaz payload hatası emir payload'ını engellemesin */
+    }
+
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
+      const { buildIosEmirPayload, IOS_EMIR_WIDGET_KEY } = require("./iosEmirWidget") as typeof import("./iosEmirWidget");
+      const emirPayload = buildIosEmirPayload({ nowMs, lang, theme });
+      storage.set(IOS_EMIR_WIDGET_KEY, JSON.stringify(emirPayload));
+    } catch {
+      /* emir payload hatası namaz payload'ını engellemesin */
+    }
+
     ExtensionStorage.reloadWidget();
   } catch {
     /* build-gated: @bacons/apple-targets veya App Group yoksa sessiz no-op */

@@ -53,3 +53,13 @@ export function mushafMetniHazirla(text: string): string {
     .replace(TANZIL_KFGQPC_UYUM, (ch) => UYUM_TABLOSU[ch] ?? ch)
     .replace(VAKIF_ONCESI_BOSLUK, " ");
 }
+
+/**
+ * Widget gibi sistem fontuyla çizilen yerler için yalnız vakıf öncesi boşluğu
+ * NBSP yapar (KFGQPC uyum tablosu fonta özeldir, burada uygulanmaz). Satır
+ * kırma vakıf işaretinden önce olursa işaret satır başında tabansız kalıp
+ * kesikli daireyle çizilir; NBSP aynı genişlikte boşluk bırakır, metin değişmez.
+ */
+export function vakifBosluguKoru(text: string): string {
+  return text.replace(VAKIF_ONCESI_BOSLUK, " ");
+}

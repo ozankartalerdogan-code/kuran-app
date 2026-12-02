@@ -144,3 +144,31 @@ export function selectActiveWarning(
 export function isSensorUnreliable(warning: QiblaWarningKind | null): boolean {
   return warning === "tilted" || warning === "magnetic_interference" || warning === "low_accuracy";
 }
+
+export const NEAR_KAABA_KM = 20;
+export const AT_KAABA_KM = 0.05; // 50 m
+
+// Kâbe'ye 20 km'den yakınken yaklaşık konum yönü ciddi biçimde saptırabilir.
+export function nearKaaba(distanceKm: number | null): boolean {
+  return distanceKm !== null && Number.isFinite(distanceKm) && distanceKm >= 0 && distanceKm < NEAR_KAABA_KM;
+}
+
+// Kâbe'ye 50 m'den yakınken atan2(0, 0) keyfi açı verebilir.
+export function atKaaba(distanceKm: number | null): boolean {
+  return distanceKm !== null && Number.isFinite(distanceKm) && distanceKm >= 0 && distanceKm < AT_KAABA_KM;
+}
+
+// Sensör güvenilir değilse, konum güncellenemediyse (stale), eskiyse veya Kâbe'ye çok yakınsa yeşil hizalama kapatılır.
+export function canAlignQibla(
+  state: QiblaWarningState,
+  activeWarning: QiblaWarningKind | null,
+  distanceKm: number | null,
+  compassAvailable: boolean,
+  locationOld = false,
+): boolean {
+  return compassAvailable
+    && !isSensorUnreliable(activeWarning)
+    && !state.locationStale
+    && !locationOld
+    && !nearKaaba(distanceKm);
+}

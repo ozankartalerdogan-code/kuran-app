@@ -39,11 +39,12 @@ test("home location refresh requires an existing changed city and a full 60 seco
   assert.equal(shouldRefreshHomeLocation("geo:berlin", "c16309", 1000, 0), false);
 });
 
-test("Istanbul: unchanged HH:MM and minute rounding on a DST-free day", () => {
+test("Istanbul: unchanged HH:MM and minute flooring on a DST-free day", () => {
   const record = day("2026-03-29");
   const next = nextPrayerFromInstants([record], Date.parse("2026-03-29T05:00:30+03:00"))!;
   assert.equal(next.key, "Fajr");
-  assert.equal(next.remainingMin, 30);
+  assert.equal(next.remainingMin, 29);
+  assert.equal(nextPrayerFromInstants([record], Date.parse("2026-03-29T05:29:30+03:00"))?.remainingMin, 0);
   assert.equal(formatHmInZone(next.atMs, record.cityTimeZone), "05:30");
   assert.equal(nextPrayerFromInstants([record], record.atMs.Fajr)?.key, "Sunrise");
 });

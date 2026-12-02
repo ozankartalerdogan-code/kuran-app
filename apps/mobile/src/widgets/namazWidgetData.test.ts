@@ -5,6 +5,7 @@ import * as ts from "typescript";
 import * as homePrayer from "../lib/homePrayer.ts";
 import * as instants from "../lib/prayerInstant.ts";
 import * as diyanet from "../lib/diyanetPrayer.ts";
+import * as cityNamesEn from "../lib/cityNamesEn.ts";
 import { createPrayerDayRepository } from "../lib/prayerDayRepository.ts";
 import type { PrayerDayRecord } from "../lib/prayerDayRepository.ts";
 
@@ -12,7 +13,7 @@ import type { PrayerDayRecord } from "../lib/prayerDayRepository.ts";
 function load(native: Record<string, unknown> = {}) {
   const source = readFileSync(new URL("./namazWidgetData.ts", import.meta.url), "utf8");
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const modules: Record<string, unknown> = { "../lib/homePrayer": homePrayer, "../lib/prayerInstant": instants, "../lib/diyanetPrayer": diyanet, ...native };
+  const modules: Record<string, unknown> = { "../lib/homePrayer": homePrayer, "../lib/prayerInstant": instants, "../lib/diyanetPrayer": diyanet, "../lib/cityNamesEn": cityNamesEn, ...native };
   const mod = { exports: {} };
   new Function("require", "exports", "module", compiled)((id: string) => {
     if (id === "./prayerWidgetFallback" && !(id in modules)) {
@@ -283,5 +284,23 @@ test("approximate TR/EN labels add compact marker and a11y while preserving time
     assert.ok(!exact.heading.includes("~"));
     assert.ok(!exact.focusHeading.includes("~"));
     assert.deepEqual({ ...approx, heading: exact.heading, focusHeading: exact.focusHeading, accessibilityLabel: exact.accessibilityLabel }, exact);
+  }
+});
+
+test("English widget uses cityNameEn for non-Turkey Diyanet cities and falls back to titleCaseTr", async () => {
+  const cologne = { id: 11019, name: "KOLN", country: "ALMANYA", state: "NORDRHEIN-WESTFALEN", tz: "Europe/Berlin" };
+  const unknown = { id: 999999, name: "ESSEN", country: "ALMANYA", state: "NORDRHEIN-WESTFALEN", tz: "Europe/Berlin" };
+  for (const [city, lang, expected] of [
+    [cologne, "en", "Cologne"],
+    [cologne, "tr", "Koln"],
+    [unknown, "en", "Essen"],
+  ] as const) {
+    const api = load({
+      "../i18n": { getLang: () => lang },
+      "../lib/storage": { storage: { getJSON: async (key: string) => key === "diyanetManualCityV1" ? city : null } },
+      "../lib/prayerDayRepositoryDeps": { getPrayerDayRepository: () => ({ readCachedDays: async () => records }) },
+    });
+    const source = await api.readPrayerWidgetSource(at("11:15:00"), [0]);
+    assert.equal(source.city, expected);
   }
 });

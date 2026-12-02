@@ -5,8 +5,9 @@ import {
   AppState,
 } from "react-native";
 import * as Location from "expo-location";
-import { useState, useEffect } from "react";
-import { Stack } from "expo-router";
+import * as Notifications from "expo-notifications";
+import { useState, useEffect, useCallback } from "react";
+import { Stack, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { READING_MAX_WIDTH } from "../src/lib/layout";
 import { Button } from "../src/components/ui";
@@ -20,14 +21,20 @@ import {
 } from "../src/lib/namazNotifications";
 import { storage } from "../src/lib/storage";
 import { useColors } from "../src/hooks/useColors";
-import { useStrings, getStrings, fmt } from "../src/i18n";
+import { useStrings, getStrings, fmt, useLang } from "../src/i18n";
 import personalStrings from "../src/i18n/strings/personal";
 import { needsExactAlarmPermission, maybePromptExactAlarm } from "../src/lib/exactAlarmPrompt";
 import { openExactAlarmSettings } from "../modules/exact-alarm";
-import { getManualCity } from "../src/lib/diyanetPrayer";
+import { getManualCity, isTurkeyCountry, titleCaseTr } from "../src/lib/diyanetPrayer";
+import { cityNameEn } from "../src/lib/cityNamesEn";
 import { diyanetDeps } from "../src/lib/diyanetPrayerDeps";
+import { ISTANBUL_FALLBACK, withTimeout } from "../src/lib/prayerContextDeps";
 
-const ISTANBUL = { lat: 41.0082, lng: 28.9784 };
+function hasNotificationPermission(perm: Notifications.NotificationPermissionsStatus): boolean {
+  if (perm.status === "granted" || perm.granted) return true;
+  if (perm.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL) return true;
+  return false;
+}
 
 async function checkLocationFallback(): Promise<boolean> {
   try {
@@ -50,7 +57,7 @@ async function getUserLocation(): Promise<{ lat: number; lng: number; isFallback
   }
   const fallbackOrSaved = async () => {
     const saved = await getSavedCoords();
-    return saved ? { ...saved, isFallback: false } : { ...ISTANBUL, isFallback: true };
+    return saved ? { ...saved, isFallback: false } : { ...ISTANBUL_FALLBACK, isFallback: true };
   };
   try {
     const { status } = await withOverlayBusy(() => Location.requestForegroundPermissionsAsync());
@@ -59,10 +66,11 @@ async function getUserLocation(): Promise<{ lat: number; lng: number; isFallback
       await new Promise<void>(resolve => overlayAlert(t.locTitle, t.locDenied, [{ text: t.ok, onPress: () => resolve() }], { cancelable: true, onDismiss: resolve }));
       return fallbackOrSaved();
     }
-    const pos = await Promise.race([
+    const lastKnown = await Location.getLastKnownPositionAsync({ maxAge: 10 * 60 * 1000 }).catch(() => null);
+    const pos = lastKnown ?? await withTimeout(
       Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000)),
-    ]);
+      8000,
+    );
     if (!pos || !("coords" in pos)) {
       return fallbackOrSaved();
     }
@@ -78,6 +86,7 @@ export default function BildirimlerScreen() {
   const insets = useSafeAreaInsets();
   const c = useColors();
   const t = useStrings(personalStrings);
+  const lang = useLang();
 
   const [notifEnabled, setNotifEnabled] = useState(false);
   const [notifLoading, setNotifLoading] = useState(false);
@@ -86,20 +95,45 @@ export default function BildirimlerScreen() {
   const [prefsLoaded, setPrefsLoaded] = useState(false);
   const [usingFallback, setUsingFallback] = useState(false);
   const [exactMissing, setExactMissing] = useState(false);
+  const [notifPermMissing, setNotifPermMissing] = useState(false);
+  const [manualCityLabel, setManualCityLabel] = useState<string | null>(null);
 
-  // "Alarmlar ve hatırlatıcılar" izni ile konum fallback durumunu açılışta ve ön plana gelişte oku.
-  // İzin verildiyse yeniden planlamayı _layout'taki ensureNotificationsFresh yapar
-  // (schedStamp izin durumunu içerir).
+  // "Alarmlar ve hatırlatıcılar" izni, sistem bildirim izni, elle seçili şehir ve konum
+  // fallback durumunu açılışta, odaklanmada ve ön plana gelişte oku.
+  const runCheck = useCallback((isCancelled: () => boolean) => {
+    void needsExactAlarmPermission().then((missing) => { if (!isCancelled()) setExactMissing(missing); }).catch(() => {});
+    void checkLocationFallback().then((fallback) => { if (!isCancelled()) setUsingFallback(fallback); }).catch(() => {});
+    void Notifications.getPermissionsAsync()
+      .then((perm) => { if (!isCancelled()) setNotifPermMissing(!hasNotificationPermission(perm)); })
+      .catch(() => {});
+    void getManualCity(diyanetDeps())
+      .then((manual) => {
+        if (isCancelled()) return;
+        if (!manual) {
+          setManualCityLabel(null);
+          return;
+        }
+        const isTurkey = isTurkeyCountry(manual.country);
+        setManualCityLabel((lang === "en" && !isTurkey ? cityNameEn(manual.id) : null) ?? titleCaseTr(manual.name, isTurkey));
+      })
+      .catch(() => {});
+  }, [lang]);
+
   useEffect(() => {
     let cancelled = false;
-    const check = () => {
-      void needsExactAlarmPermission().then((missing) => { if (!cancelled) setExactMissing(missing); }).catch(() => {});
-      void checkLocationFallback().then((fallback) => { if (!cancelled) setUsingFallback(fallback); }).catch(() => {});
-    };
+    const check = () => runCheck(() => cancelled);
     check();
     const sub = AppState.addEventListener("change", (st) => { if (st === "active") check(); });
     return () => { cancelled = true; sub.remove(); };
-  }, [notifEnabled, dailyVerseEnabled]);
+  }, [notifEnabled, dailyVerseEnabled, runCheck]);
+
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      runCheck(() => cancelled);
+      return () => { cancelled = true; };
+    }, [runCheck]),
+  );
 
   // Güncel tercih durumunu oku ve göster. Otomatik-planla/tazele artık burada DEĞİL —
   // _layout.tsx her açılışta/ön plana gelişte ensureNotificationsFresh() ile app-wide
@@ -207,9 +241,11 @@ export default function BildirimlerScreen() {
             <Text style={[styles.notifTitle, { color: c.text }]}>{t.prayerNotifTitle}</Text>
             <Text style={[styles.notifSub, { color: c.textMuted }]}>
               {notifEnabled
-                ? usingFallback
-                  ? t.prayerSubFallback
-                  : t.prayerSubLoc
+                ? manualCityLabel
+                  ? fmt(t.prayerSubManual, { city: manualCityLabel })
+                  : usingFallback
+                    ? t.prayerSubFallback
+                    : t.prayerSubLoc
                 : t.prayerSubOff}
             </Text>
           </View>
@@ -248,6 +284,19 @@ export default function BildirimlerScreen() {
               />
           }
         </View>
+
+        {prefsLoaded && (notifEnabled || dailyVerseEnabled) && notifPermMissing && (
+          <View style={[styles.exactCard, { backgroundColor: c.card, borderColor: c.border }]}>
+            <Text style={[styles.notifTitle, { color: c.text }]}>{t.notifPermCardTitle}</Text>
+            <Text style={[styles.notifSub, { color: c.textMuted }]}>{t.notifPermCardBody}</Text>
+            <Button
+              variant="primary"
+              label={t.openSettings}
+              onPress={() => { void Linking.openSettings(); }}
+              style={{ alignSelf: "flex-start", marginTop: 4 }}
+            />
+          </View>
+        )}
 
         {exactMissing && (
           <View style={[styles.exactCard, { backgroundColor: c.card, borderColor: c.border }]}>

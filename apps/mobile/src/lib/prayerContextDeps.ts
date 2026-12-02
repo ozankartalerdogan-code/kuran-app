@@ -5,73 +5,90 @@ import { deviceOffsetMin, diyanetDeps } from "./diyanetPrayerDeps";
 import { deviceTimeZone } from "./timeZone";
 import { intlZoneSupported } from "./prayerInstant";
 import type { PrayerContext } from "./prayerDayRepository";
+import {
+  ISTANBUL_FALLBACK,
+  parseSavedCoordsWithAge,
+  resolveCoordsWithFallback,
+  serializeCoords,
+  withTimeout,
+  type Coords,
+  type CoordsWithAge,
+} from "./locationCoords";
 
-export const ISTANBUL_FALLBACK = { lat: 41.0082, lng: 28.9784 };
+export { ISTANBUL_FALLBACK, withTimeout };
+export type { Coords, CoordsWithAge };
 
 // Başarılı her konum çözümü buraya yazılır. Canlı konum alınamadığında (özellikle
 // ARKA PLAN görevi: yalnız-ön-plan izinle GPS çağrısı başarısız olur) İstanbul'a
 // düşmeden önce kullanıcının son bilinen konumu kullanılır.
-const LAST_COORDS_KEY = "lastKnownCoords";
-
-export type Coords = { lat: number; lng: number };
+export const LAST_COORDS_KEY = "lastKnownCoords";
 
 export function rememberCoords(c: Coords): void {
-  storage.setJSON(LAST_COORDS_KEY, c).catch(() => {});
+  storage.setJSON(LAST_COORDS_KEY, serializeCoords(c)).catch(() => {});
 }
 
-// Son kaydedilen konum (yoksa null) — kıble ekranının anında açılması için.
-export async function getSavedCoords(): Promise<Coords | null> {
+// Son kaydedilen konum ve yaşı (yoksa null; eski kayıtlarda ageMs null).
+export async function getSavedCoordsWithAge(): Promise<CoordsWithAge | null> {
   try {
-    const saved = await storage.getJSON<Coords>(LAST_COORDS_KEY);
-    if (saved && typeof saved.lat === "number" && typeof saved.lng === "number") return saved;
+    const saved = await storage.getJSON<unknown>(LAST_COORDS_KEY);
+    return parseSavedCoordsWithAge(saved);
   } catch { /* okunamadı */ }
   return null;
 }
 
-async function savedCoordsOrIstanbul(): Promise<Coords> {
-  try {
-    const saved = await storage.getJSON<Coords>(LAST_COORDS_KEY);
-    if (saved && typeof saved.lat === "number" && typeof saved.lng === "number") return saved;
-  } catch { /* okunamadı — İstanbul'a düş */ }
-  return ISTANBUL_FALLBACK;
+// Son kaydedilen konum (yoksa null) — kıble ekranının anında açılması için.
+export async function getSavedCoords(): Promise<Coords | null> {
+  const saved = await getSavedCoordsWithAge();
+  return saved ? saved.coords : null;
+}
+
+export async function savedCoordsOrIstanbul(): Promise<Coords> {
+  const saved = await getSavedCoords();
+  return saved ?? ISTANBUL_FALLBACK;
+}
+
+async function getManualCoords(): Promise<Coords | null> {
+  const manual = await getManualCity(diyanetDeps());
+  return manual !== null ? { lat: manual.lat, lng: manual.lon } : null;
+}
+
+async function readCurrentPositionCoords(): Promise<Coords | null> {
+  const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+  if (!pos || !("coords" in pos)) return null;
+  return { lat: pos.coords.latitude, lng: pos.coords.longitude };
+}
+
+async function readLastKnownCoords(): Promise<Coords | null> {
+  const pos = await Location.getLastKnownPositionAsync({ maxAge: 10 * 60 * 1000 });
+  if (!pos || !("coords" in pos)) return null;
+  return { lat: pos.coords.latitude, lng: pos.coords.longitude };
 }
 
 // İzin SORMADAN mevcut izni okuyarak konum getirir (sessiz arka plan yenilemesi için).
 export async function getLocationSilent(): Promise<Coords> {
-  const manual = await getManualCity(diyanetDeps());
-  if (manual !== null) return { lat: manual.lat, lng: manual.lon };
-  try {
-    const { status } = await Location.getForegroundPermissionsAsync();
-    if (status !== "granted") return savedCoordsOrIstanbul();
-    const pos = await Promise.race([
-      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
-      new Promise<null>((r) => setTimeout(() => r(null), 8000)),
-    ]);
-    if (!pos || !("coords" in pos)) return savedCoordsOrIstanbul();
-    const c = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-    rememberCoords(c);
-    return c;
-  } catch {
-    return savedCoordsOrIstanbul();
-  }
+  return resolveCoordsWithFallback({
+    getManualCity: getManualCoords,
+    getPermissionStatus: async () => (await Location.getForegroundPermissionsAsync()).status,
+    getLastKnownPosition: readLastKnownCoords,
+    getCurrentPosition: readCurrentPositionCoords,
+    readSavedCoords: getSavedCoords,
+    saveCoords: rememberCoords,
+    timeoutMs: 8000,
+  });
 }
 
-// Ana sayfa konumu: eski davranış birebir — önce OS'un 10 dk içindeki son bilinen
-// konumu (anında), yoksa 15 sn'e kadar canlı GPS; izin yoksa/başarısızsa İstanbul.
+// Ana sayfa konumu: önce OS'un 10 dk içindeki son bilinen konumu (anında),
+// yoksa 10 sn'e kadar canlı GPS; izin yoksa/başarısızsa kayıtlı son konum (yoksa İstanbul).
 export async function getHomeLocation(): Promise<Coords> {
-  const manual = await getManualCity(diyanetDeps()).catch(() => null);
-  if (manual !== null) return { lat: manual.lat, lng: manual.lon };
-  try {
-    const { status } = await Location.getForegroundPermissionsAsync();
-    if (status !== "granted") return ISTANBUL_FALLBACK;
-    const lastKnown = await Location.getLastKnownPositionAsync({ maxAge: 10 * 60 * 1000 }).catch(() => null);
-    const pos = lastKnown ?? await Promise.race([
-      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
-      new Promise<null>((r) => setTimeout(() => r(null), 15000)),
-    ]);
-    if (pos && "coords" in pos) return { lat: pos.coords.latitude, lng: pos.coords.longitude };
-  } catch { /* İstanbul'a düş */ }
-  return ISTANBUL_FALLBACK;
+  return resolveCoordsWithFallback({
+    getManualCity: getManualCoords,
+    getPermissionStatus: async () => (await Location.getForegroundPermissionsAsync()).status,
+    getLastKnownPosition: readLastKnownCoords,
+    getCurrentPosition: readCurrentPositionCoords,
+    readSavedCoords: getSavedCoords,
+    saveCoords: rememberCoords,
+    timeoutMs: 10000,
+  });
 }
 
 export async function buildPrayerContext(lat: number, lng: number): Promise<PrayerContext> {

@@ -1,6 +1,6 @@
 {
   "sonGuncelleme": "Son Güncelleme",
-  "tarih": "14 Kasım 2026",
+  "tarih": "2 Aralık 2026",
   "meta": {
     "gelistirici": "Geliştirici",
     "gelistiriciAdi": "Kartal Studio",
@@ -23,7 +23,7 @@
         { "tip": "madde", "metin": "Hatim takibi ve okuma konumu (yer imi)" },
         { "tip": "madde", "metin": "Ders ve elifba ilerlemesi" },
         { "tip": "madde", "metin": "Günlük seri (streak) bilgisi" },
-        { "tip": "madde", "metin": "Bazı uygulama tercihleri (gece modu, yazı boyutu, tecvid)" },
+        { "tip": "madde", "metin": "Bazı uygulama tercihleri (gece modu, yazı boyutu, tecvid, Arapça görünüm)" },
         {
           "tip": "paragraf",
           "metin": "Bu veriler öncelikle cihazınızda saklanır. Favori veya not eklenmiş ayetlerin meal ve ayet bilgilerini gösterebilmek için ilgili ayet anahtarları uygulama API'sine iletilebilir."
@@ -46,7 +46,7 @@
           "tip": "paragraf",
           "parcalar": [
             { "metin": "Konum verisi:", "kalin": true },
-            { "metin": "Namaz vakitleri ve kıble yönü için yaklaşık (şehir düzeyi) konum kullanılır; hassas (GPS) konum kullanılmaz. Kıble yönü tamamen cihazınızda hesaplanır. Namaz vakitleri için konumunuz yaklaşık 1 km hassasiyete yuvarlanarak uygulama sunucumuza gönderilir; sunucu bunu yalnızca size en yakın Diyanet İşleri Başkanlığı şehrini bulmak için kullanır ve vakitleri Diyanet'ten şehir bazında alır (konumunuz Diyanet'e gönderilmez). Bu hizmete ulaşılamazsa veya yakınınızda bir Diyanet şehri yoksa, yaklaşık konumunuz üçüncü taraf Aladhan.com servisine gönderilir. Konumunuz sunucularımızda kaydedilmez; yalnızca barındırma sağlayıcımızın (Vercel) standart, kısa süreli istek kayıtlarında geçici olarak yer alabilir. Bulunan şehir ve vakitler cihazınızda saklanır." }
+            { "metin": "Namaz vakitleri ve kıble yönü için yaklaşık (şehir düzeyi) konum kullanılır; hassas (GPS) konum kullanılmaz. Kıble yönü tamamen cihazınızda hesaplanır. Namaz vakitleri için konumunuz yaklaşık 1 km hassasiyete yuvarlanarak uygulama sunucumuza gönderilir; sunucu bunu yalnızca size en yakın Diyanet İşleri Başkanlığı şehrini bulmak için kullanır ve vakitleri Diyanet'ten şehir bazında alır (konumunuz Diyanet'e gönderilmez). Bu hizmete ulaşılamazsa veya yakınınızda bir Diyanet şehri yoksa, yaklaşık (~1 km'ye yuvarlanmış) konumunuz yedek vakit hesabı için üçüncü taraf Aladhan.com servisine gönderilir. Elle şehir seçmediyseniz, ekranda şehir adını göstermek için yuvarlanmış konumunuz telefonunuzun işletim sistemi konum servisine (Apple/Google) iletilebilir. Konumunuz sunucularımızda kaydedilmez; yalnızca barındırma sağlayıcımızın (Vercel) standart, kısa süreli istek kayıtlarında geçici olarak yer alabilir. Bulunan şehir ve vakitler cihazınızda saklanır." }
           ]
         },
         {
@@ -89,10 +89,11 @@
         { "tip": "madde", "metin": "Firebase Analytics — Kullanım istatistikleri" },
         { "tip": "madde", "metin": "Firebase Authentication — Bulut yedeğin size özel eşleştirilmesi için anonim kimlik" },
         { "tip": "madde", "metin": "Cloud Firestore — Bulut yedek depolama" },
-        { "tip": "madde", "metin": "Sentry — Hata raporlama" },
+        { "tip": "madde", "metin": "Sentry — Hata raporlama ve performans izleme (arama metni ve konum verisi bu raporlardan ayıklanır)" },
         { "tip": "madde", "metin": "Diyanet İşleri Başkanlığı — Namaz vakitleri (şehir bazında; konumunuz gönderilmez)" },
         { "tip": "madde", "metin": "Aladhan.com — Yedek namaz vakitleri API" },
         { "tip": "madde", "metin": "Vercel — Uygulama sunucusu (barındırma)" },
+        { "tip": "madde", "metin": "Upstash — API hız sınırı ve kötüye kullanım önleme (IP adresi yalnızca kısa süreli, 60 sn işlenir, saklanmaz)" },
         { "tip": "madde", "metin": "Turso — Veritabanı" }
       ]
     },

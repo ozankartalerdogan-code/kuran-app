@@ -9,6 +9,23 @@ export function shouldRefreshNotifications(enabled: boolean, coldStart: boolean,
   return enabled && (coldStart || savedStamp !== stamp);
 }
 
+// Damganın 6. parçası (index 5) şehir anahtarını taşır; repo2: ile başlıyorsa eski biçimdir.
+export function extractCityKeyFromStamp(stamp: string | null): string | null {
+  if (!stamp) return null;
+  const parts = stamp.split("|");
+  if (parts.length < 6) return null;
+  const candidate = parts[5];
+  if (!candidate || candidate.startsWith("repo2:")) return null;
+  return candidate;
+}
+
+// Ana Sayfa yeni bir şehir çözdüğünde önceki bildirim planından farklıysa yeniden planlama gerekir.
+export function shouldRescheduleForCity(savedStamp: string | null, resolvedCityKey: string): boolean {
+  if (!resolvedCityKey) return false;
+  const savedCityKey = extractCityKeyFromStamp(savedStamp);
+  return savedCityKey !== null && savedCityKey !== resolvedCityKey;
+}
+
 // Planlama işinin başında okunan damga iş boyunca kullanılır: iş sürerken şehir/dil
 // değişse bile yazılan damga başlangıçtaki kalır (eski plana yeni şehir damgası yazılmaz).
 export async function resolvePlanStamp(
@@ -160,4 +177,28 @@ export function readNotificationRollback(raw: string | null, prayer: boolean, da
     const plan = parseNotificationPlan(raw, value.stamp, value.prayer, value.dailyVerse, now, value.version === 1);
     return plan?.requests.filter(r => r.content.data?.route === "/namaz" ? prayer : dailyVerse) ?? [];
   } catch { return []; }
+}
+
+// Aynı cityKey için eşzamanlı senkronu engeller; işlem bitince (başarı ya da hata)
+// 60 sn bekler, böylece geçici ağ hatası oturum boyu kilide dönüşmez.
+export function createCitySyncGate(cooldownMs = 60_000) {
+  const inFlight = new Set<string>();
+  const cooldownUntil = new Map<string, number>();
+
+  return {
+    tryStart(cityKey: string, nowMs = Date.now()): boolean {
+      if (!cityKey || inFlight.has(cityKey)) return false;
+      const until = cooldownUntil.get(cityKey);
+      if (until !== undefined && nowMs < until) return false;
+      inFlight.add(cityKey);
+      return true;
+    },
+    cancel(cityKey: string): void {
+      inFlight.delete(cityKey);
+    },
+    finish(cityKey: string, nowMs = Date.now()): void {
+      inFlight.delete(cityKey);
+      cooldownUntil.set(cityKey, nowMs + cooldownMs);
+    },
+  };
 }

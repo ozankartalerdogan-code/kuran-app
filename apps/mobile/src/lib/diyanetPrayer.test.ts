@@ -257,16 +257,20 @@ test("ağ hatası + eski 'şehir yok' kaydı → undefined (kesin cevap değil)"
   assert.equal(city, undefined);
 });
 
-test("taze 'şehir yok' önbelleği 7 gün ağa çıkmadan kullanılır", async () => {
+test("taze 'şehir yok' önbelleği 1 gün ağa çıkmadan kullanılır, sonra yeniden sorgulanır", async () => {
   const h = makeDeps({
-    [DIYANET_CITY_KEY]: citySeed({ city: null, at: BASE - 2 * DAY_MS }),
+    [DIYANET_CITY_KEY]: citySeed({ city: null, at: BASE - 12 * HOUR_MS }),
   });
   h.setReply(() => ({ status: 200, body: { city: CITY } }));
 
-  const city = await resolveDiyanetCity(LAT, LON, OFFSET, h.deps);
-
-  assert.equal(city, null);
+  const fresh = await resolveDiyanetCity(LAT, LON, OFFSET, h.deps);
+  assert.equal(fresh, null);
   assert.equal(h.calls.length, 0);
+
+  h.setNow(BASE + 13 * HOUR_MS);
+  const expired = await resolveDiyanetCity(LAT, LON, OFFSET, h.deps);
+  assert.deepEqual(expired, CITY);
+  assert.equal(h.cityCalls().length, 1);
 });
 
 test("ay complete → ikinci çağrıda ağ yok; vakit/hicri/şehir dönüşümü doğru", async () => {
@@ -517,9 +521,12 @@ test("prayerCityStampPart: önbellekte şehir → 'c<id>'", async () => {
   assert.equal(await prayerCityStampPart(h.deps), `c${CITY.id}`);
 });
 
-test("prayerCityStampPart: önbellekte city:null → '-'", async () => {
-  const h = makeDeps({ [DIYANET_CITY_KEY]: citySeed({ city: null }) });
-  assert.equal(await prayerCityStampPart(h.deps), "-");
+test("prayerCityStampPart: önbellekte city:null → 'geo:<lat>,<lon>' ve konum değişince değişir", async () => {
+  const h1 = makeDeps({ [DIYANET_CITY_KEY]: citySeed({ city: null, lat: 52.521, lon: 13.409 }) });
+  assert.equal(await prayerCityStampPart(h1.deps), "geo:52.52,13.41");
+
+  const h2 = makeDeps({ [DIYANET_CITY_KEY]: citySeed({ city: null, lat: 52.531, lon: 13.409 }) });
+  assert.equal(await prayerCityStampPart(h2.deps), "geo:52.53,13.41");
 });
 
 test("prayerCityStampPart: hiç kayıt yok → '-'", async () => {

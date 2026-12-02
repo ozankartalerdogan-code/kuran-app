@@ -68,8 +68,9 @@ export async function openStoreListing(): Promise<void> {
       // Mağaza adresi yoksa "puan verdi" yazma; yoksa otomatik istem kalıcı kapanır.
       const url = StoreReview?.storeUrl();
       if (!url) return;
+      const reviewUrl = `${url}${url.includes('?') ? '&' : '?'}action=write-review`;
       await storage.setString(REVIEW_RATED_KEY, 'true');
-      await Linking.openURL(url);
+      await Linking.openURL(reviewUrl);
       return;
     }
     await storage.setString(REVIEW_RATED_KEY, 'true');

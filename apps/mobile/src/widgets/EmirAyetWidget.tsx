@@ -10,6 +10,7 @@
 import React from "react";
 import { FlexWidget, TextWidget } from "react-native-android-widget";
 import type { EmirAyet } from "./emirRotation";
+import { vakifBosluguKoru } from "../lib/mushafText";
 
 type Theme = "light" | "dark";
 
@@ -142,7 +143,7 @@ export function EmirAyetWidget({ ayet, theme = "light", heightDp }: { ayet: Emir
       </FlexWidget>
       {ayet.arabic_text ? (
         <TextWidget
-          text={ayet.arabic_text}
+          text={vakifBosluguKoru(ayet.arabic_text)}
           style={{ color: c.text, fontSize: 15, textAlign: "right", marginBottom: 4 }}
           maxLines={2}
           truncate="END"

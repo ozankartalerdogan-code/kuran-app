@@ -57,7 +57,7 @@ const CITY_SEARCH_TIMEOUT_MS = 6000;
 const MONTH_TIMEOUT_MS = 8000;
 const DAY_MS = 86_400_000;
 const CITY_TTL_MS = 30 * DAY_MS;
-const NO_CITY_TTL_MS = 7 * DAY_MS;
+const NO_CITY_TTL_MS = DAY_MS;
 const PARTIAL_MONTH_TTL_MS = 3_600_000;
 const MAX_MONTH_KEYS = 6;
 
@@ -229,7 +229,7 @@ export async function searchDiyanetCities(
   return out;
 }
 
-/** Bildirim damgası için şehir parçası: elle şehir → "m<id>", otomatik önbellekteki şehir → "c<id>", yoksa/şehir null/bozuksa → "-". Asla fırlatmaz. */
+/** Bildirim damgası için şehir parçası: elle şehir → "m<id>", otomatik önbellekteki şehir → "c<id>", şehir null → "geo:<lat>,<lon>", yoksa/bozuksa → "-". Asla fırlatmaz. */
 export async function prayerCityStampPart(
   deps: DiyanetPrayerDeps,
 ): Promise<string> {
@@ -237,7 +237,10 @@ export async function prayerCityStampPart(
     const manual = await getManualCity(deps);
     if (manual !== null) return `m${manual.id}`;
     const cached = parseCityCache(await safeRead(deps, DIYANET_CITY_KEY));
-    return cached?.city ? `c${cached.city.id}` : "-";
+    if (!cached) return "-";
+    if (cached.city) return `c${cached.city.id}`;
+    // Konum ~1 km+ değiştiğinde damganın değişmesi için 2 ondalıklı koordinat kullanılır.
+    return `geo:${roundCoord2(cached.lat).toFixed(2)},${roundCoord2(cached.lon).toFixed(2)}`;
   } catch {
     return "-";
   }

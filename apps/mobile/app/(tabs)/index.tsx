@@ -104,17 +104,18 @@ function HomeContent() {
   const { streak, refresh: refreshStreak } = useStreak({ record: false });
   // Ana sayfa tab olarak takılı kalır; ayet okuyup dönünce seri kartı güncellensin.
   useFocusEffect(useCallback(() => { refreshStreak(); }, [refreshStreak]));
-  const { verse, dua, prayers, hijriDate, nextPrayer, prayerCity, PRAYER_LABELS, error, verseLoading, duaLoading, prayerLoading, refresh: refreshDaily, refreshHomeLocation } = useDailyContent();
+  const { verse, dua, prayers, hijriDate, nextPrayer, prayerCity, prayerDate, PRAYER_LABELS, error, verseLoading, duaLoading, prayerLoading, refresh: refreshDaily, refreshHomeLocation } = useDailyContent();
   // Şehir seçiminden dönünce namaz vakitlerini yenile.
   useFocusEffect(useCallback(() => {
     if (consumePrayerCityChanged()) void refreshDaily();
     else void refreshHomeLocation();
   }, [refreshDaily, refreshHomeLocation]));
   // Hicri tarih namaz gününe aittir; Aladhan günlerinde yerel takvim kullanılır.
+  // prayerDate bağımlılığı gece yarısı gün geçişinde miladi tarihin de güncellenmesini sağlar.
   const gregorianToday = useMemo(
     () => new Date().toLocaleDateString(localeTag(), { day: "numeric", month: "long", year: "numeric" }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [hs],
+    [hs, prayerDate],
   );
   const hijriLabel = formatHijriDate(hijriDate);
   const nextPrayerIdx = nextPrayer ? PRAYER_ORDER.indexOf(nextPrayer.key) : -1;
@@ -394,7 +395,8 @@ function HomeContent() {
                     color={isNext ? "#fff" : (f.prayer.chipLabel)}
                   />
                   <Text numberOfLines={largePrayerText ? undefined : 1} style={[styles.prayerLabel, { color: f.prayer.chipLabel }, isNext && styles.prayerLabelActive]}>{pn[key] ?? PRAYER_LABELS[key]}</Text>
-                  <Text style={[styles.prayerTime, { textAlign: "center", width: "100%" }, { color: f.prayer.chipTime }, isNext && styles.prayerTimeActive]}>{prayers[key as keyof typeof prayers]}</Text>
+                  {/* Yatsıdan sonra sıradaki vakit yarının İmsak'ıysa vurgulanan kutuda yarının saati görünsün. */}
+                  <Text style={[styles.prayerTime, { textAlign: "center", width: "100%" }, { color: f.prayer.chipTime }, isNext && styles.prayerTimeActive]}>{isNext && nextPrayer ? nextPrayer.time : prayers[key as keyof typeof prayers]}</Text>
                 </View>
               );
             })}

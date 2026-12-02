@@ -1,8 +1,8 @@
-import { buildPrayerContext, getLocationSilent, rememberCoords, ISTANBUL_FALLBACK } from "./prayerContextDeps";
+import { buildPrayerContext, getLocationSilent, rememberCoords, savedCoordsOrIstanbul, withTimeout } from "./prayerContextDeps";
 import type { Coords } from "./prayerContextDeps";
 export { getSavedCoords, rememberCoords } from "./prayerContextDeps";
 import { SerialQueue, settleJobs } from "./serialQueue";
-import { LEGACY_PLAN_CACHE_KEY, PLAN_CACHE_KEY, readNotificationPlan, readNotificationRollback, resolvePlanStamp, shouldRefreshNotifications } from "./notificationRecovery";
+import { LEGACY_PLAN_CACHE_KEY, PLAN_CACHE_KEY, createCitySyncGate, readNotificationPlan, readNotificationRollback, resolvePlanStamp, shouldRefreshNotifications, shouldRescheduleForCity } from "./notificationRecovery";
 import { withOverlayBusy } from "../tour/overlayBusy";
 import * as Notifications from "expo-notifications";
 import * as Device from "expo-device";
@@ -11,7 +11,7 @@ import { Platform } from "react-native";
 import { api } from "./api";
 import { storage, STORAGE_KEYS } from "./storage";
 import { localizedMeal } from "./englishMeal";
-import { getStrings, fmt, getLang } from "../i18n";
+import { getStrings, fmt, getLang, languageReady } from "../i18n";
 import notifStrings from "../i18n/strings/notifications";
 import prayerNameStrings from "../i18n/strings/prayerNames";
 import { deviceTimeZone } from "./timeZone";
@@ -22,7 +22,7 @@ import { diyanetDeps, localYmdStr } from "./diyanetPrayerDeps";
 import { getPrayerDayRepository } from "./prayerDayRepositoryDeps";
 import type { PrayerDayRecord } from "./prayerDayRepository";
 import { dedupeVerses, pickFromPool } from "./notifVersePick";
-import { canScheduleExactAlarms } from "../../modules/exact-alarm";
+import { canScheduleExactAlarms, clearExactAlarmRescheduleNeeded, hasExactAlarmRescheduleNeeded } from "../../modules/exact-alarm";
 import { readPrayerWidgetFallback, sameApproxLocation, writePrayerWidgetFallback } from "../widgets/prayerWidgetFallback";
 
 const VAKITLER = [
@@ -49,6 +49,7 @@ export const schedStamp = () =>
   `${localDayStr()}|${getLang()}|${deviceTimeZone()}|${canScheduleExactAlarms() === false ? "inexact" : "exact"}|t2`;
 let activePlan: { base: string; signature: string } | undefined;
 const fullSchedStamp = async () => {
+  try { await languageReady; } catch { /* dil yüklenemezse varsayılan dil */ }
   const cityKey = await prayerCityStampPart(diyanetDeps()).catch(() => "-");
   if (cityKey !== "-") activeCityKey = cityKey;
   const base = `${schedStamp()}|${cityKey}`;
@@ -74,7 +75,7 @@ function localDayStr(d = new Date()): string {
 }
 
 // Konum izni yalnız kullanıcının başlattığı bildirim kurulumunda istenir.
-// Reddedilirse/hata olursa İstanbul kullanılır.
+// Reddedilirse/hata olursa kayıtlı son konum (yoksa İstanbul) kullanılır.
 async function getLocationRequesting(onPermissionsResolved: () => void): Promise<Coords> {
   const manual = await getManualCity(diyanetDeps());
   if (manual !== null) {
@@ -85,17 +86,18 @@ async function getLocationRequesting(onPermissionsResolved: () => void): Promise
     // GPS bekleyişi sayaca dahil, sistem izin penceresi dahil değildir.
     const { status } = await withOverlayBusy(() => Location.requestForegroundPermissionsAsync())
       .finally(onPermissionsResolved);
-    if (status !== "granted") return ISTANBUL_FALLBACK;
-    const pos = await Promise.race([
+    if (status !== "granted") return savedCoordsOrIstanbul();
+    const lastKnown = await Location.getLastKnownPositionAsync({ maxAge: 10 * 60 * 1000 }).catch(() => null);
+    const pos = lastKnown ?? await withTimeout(
       Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
-      new Promise<null>((r) => setTimeout(() => r(null), 8000)),
-    ]);
-    if (!pos || !("coords" in pos)) return ISTANBUL_FALLBACK;
+      8000,
+    );
+    if (!pos || !("coords" in pos)) return savedCoordsOrIstanbul();
     const c = { lat: pos.coords.latitude, lng: pos.coords.longitude };
     rememberCoords(c);
     return c;
   } catch {
-    return ISTANBUL_FALLBACK;
+    return savedCoordsOrIstanbul();
   }
 }
 
@@ -129,7 +131,7 @@ export type DayTimes = {
   revision?: string;
 };
 
-// Kaç gün ileriye planlanır. 6 vakit × 7 gün + 2 günlük ayet/dua = 44 bildirim —
+// Kaç gün ileriye planlanır. 6 vakit × 7 gün + günde 2 ayet/dua × 7 = 56 bildirim —
 // iOS'un 64 planlı bildirim limitinin altında. Eskiden DAILY tetikleyici tek
 // güne kuruluyordu; uygulama günlerce açılmazsa vakitler (gün be gün kayar)
 // 10+ dk şaşabiliyordu. Şimdi 7 günün GERÇEK vakitleri ayrı ayrı planlanır.
@@ -205,6 +207,7 @@ const ANDROID_CHANNEL_ID_DAILY  = "gunun-ayeti-v2";
 
 async function ensureAndroidChannel(): Promise<void> {
   if (Platform.OS !== "android") return;
+  try { await languageReady; } catch { /* dil yüklenemezse varsayılan dil */ }
   await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID_PRAYER, {
     name:             getStrings(notifStrings).channelPrayer,
     importance:       Notifications.AndroidImportance.HIGH,
@@ -296,6 +299,7 @@ function parseValid(times: PrayerTimes): ValidVakit[] {
 // Namaz vakti bildirimleri: her gün × her vakit için TEK bildirim (hatırlatma +
 // namaz-taglı ayet), o günün GERÇEK vaktine göre DATE tetikleyicisiyle.
 async function buildPrayerNotifications(days: DayTimes[]): Promise<Notifications.NotificationRequestInput[]> {
+  try { await languageReady; } catch { /* dil yüklenemezse varsayılan dil */ }
   // Namaz-taglı ayet HAVUZLARI — paralel çekilir, gün × vakit başına sırayla dağıtılır.
   // Eskiden vakit başına tek ayet 7 günün hepsinde tekrarlanıyordu (ör. Öğle her gün aynı).
   // Sunucu "sabah" ve "cuma" için özel etiket havuzu kullanır; diğerleri genel 'namaz' havuzu.
@@ -400,6 +404,7 @@ const ymd = (d: Date) =>
 // Sunucu date parametresini tanımıyorsa (hepsi aynı gelir) veya istekler düşerse eski
 // DAILY yoluna dönülür. Toplam: 42 namaz + 14 = 56 < iOS 64 sınırı.
 async function buildDailyVerseNotifications(days: DayTimes[]): Promise<Notifications.NotificationRequestInput[]> {
+  try { await languageReady; } catch { /* dil yüklenemezse varsayılan dil */ }
   const perDay = await Promise.all(days.map((d) => api.daily.forDate(ymd(d.date)).catch(() => null)));
   const keys = perDay.map((x) => x?.verse?.verse_key ?? null);
   const usable = perDay.every((x) => !!x) && new Set(keys).size > 1;
@@ -646,6 +651,7 @@ export function ensureNotificationsFresh(opts?: { interactive?: boolean }): Prom
   });
 }
 async function ensureNotificationsFreshInner(interactive = false, coldStart = false): Promise<void> {
+  try { await languageReady; } catch { /* dil yüklenemezse varsayılan dil */ }
   const [pv, dv] = await Promise.all([storage.getString(NOTIF_KEY), storage.getString(DAILY_VERSE_KEY)]);
   if (pv === null && dv === null) {
     // Onboarding bitmiş ama tercih yazılamamışsa (ör. izin sırasında hata) tekrar-deneme yolu;
@@ -659,12 +665,13 @@ async function ensureNotificationsFreshInner(interactive = false, coldStart = fa
   }
   let stamp = await fullSchedStamp();
   const savedStamp = await storage.getString(SCHED_DAY_KEY);
-  if (!shouldRefreshNotifications(true, coldStart, savedStamp, stamp)) return;
+  const exactFlagged = hasExactAlarmRescheduleNeeded();
+  if (!shouldRefreshNotifications(true, coldStart || exactFlagged, savedStamp, stamp)) return;
   try {
     // Force-stop AlarmManager'ı boşaltabilir; Expo'nun deposundaki liste kanıt değildir.
     // Başarısız kurtarmada aynı süreçteki sonraki yenileme de tekrar deneyebilsin.
     await storage.remove(SCHED_DAY_KEY);
-    const cached = coldStart && savedStamp === stamp
+    const cached = coldStart && !exactFlagged && savedStamp === stamp
       ? readNotificationPlan(await storage.getString(PLAN_CACHE_KEY).catch(() => null), stamp, pv === "1", dv === "1")
       : null;
     let days = cached?.days;
@@ -677,6 +684,7 @@ async function ensureNotificationsFreshInner(interactive = false, coldStart = fa
     await applyNotificationsInner({ days, prayer: pv === "1", dailyVerse: dv === "1" }, stamp, cached?.requests);
     await storage.setString(SCHED_DAY_KEY, stamp);
     activePlan = { base: stamp.split("|repo2:")[0], signature: stamp.split("|repo2:")[1] };
+    if (exactFlagged) clearExactAlarmRescheduleNeeded();
   } catch { /* Damga yazılmaz; sonraki yenileme yeniden dener. */ }
 }
 export function rescheduleNotifications(): Promise<void> {
@@ -687,6 +695,26 @@ export function rescheduleNotifications(): Promise<void> {
 }
 export function rescheduleNotificationsForLanguageChange(): Promise<void> {
   return rescheduleNotifications();
+}
+
+const citySyncGate = createCitySyncGate(60_000);
+
+// Ana Sayfa otomatik konumda yeni şehir bulduğunda bildirimler eski şehirde kalmasın diye yeniler.
+// İşlem sürerken ve bitiminden sonraki 60 sn boyunca aynı cityKey tekrar tetiklenmez.
+export async function syncNotificationsForResolvedCity(cityKey: string): Promise<void> {
+  if (!cityKey || !citySyncGate.tryStart(cityKey)) return;
+  let syncing = false;
+  try {
+    const [pv, dv] = await Promise.all([storage.getString(NOTIF_KEY), storage.getString(DAILY_VERSE_KEY)]);
+    if (pv !== "1" && dv !== "1") return;
+    const savedStamp = await storage.getString(SCHED_DAY_KEY).catch(() => null);
+    if (!shouldRescheduleForCity(savedStamp, cityKey)) return;
+    syncing = true;
+    await ensureNotificationsFresh({ interactive: false });
+  } finally {
+    if (syncing) citySyncGate.finish(cityKey);
+    else citySyncGate.cancel(cityKey);
+  }
 }
 
 subscribeToPrayerRepository();

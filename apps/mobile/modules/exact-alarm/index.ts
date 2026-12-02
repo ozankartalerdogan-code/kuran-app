@@ -6,6 +6,8 @@ interface ExactAlarmNative {
   openExactAlarmSettings(): boolean;
   scheduleWidgetTick?(atMs: number): void;
   cancelWidgetTick?(): void;
+  hasExactAlarmRescheduleNeeded?(): boolean;
+  clearExactAlarmRescheduleNeeded?(): void;
 }
 
 // Eski build'lerde (modül yokken) ve iOS'ta null döner; çağıranlar "bilinmiyor" sayar.
@@ -28,4 +30,13 @@ export function scheduleWidgetTick(atMs: number): void {
 
 export function cancelWidgetTick(): void {
   try { native?.cancelWidgetTick?.(); } catch { /* native unavailable */ }
+}
+
+/** Exact-alarm izni arka planda değiştiyse bildirimlerin yeniden planlanması gerekir. */
+export function hasExactAlarmRescheduleNeeded(): boolean {
+  try { return native?.hasExactAlarmRescheduleNeeded?.() === true; } catch { return false; }
+}
+
+export function clearExactAlarmRescheduleNeeded(): void {
+  try { native?.clearExactAlarmRescheduleNeeded?.(); } catch { /* native unavailable */ }
 }
