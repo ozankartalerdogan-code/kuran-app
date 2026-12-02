@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Modal, View, Text, TouchableOpacity, ScrollView,
   ActivityIndicator, StyleSheet, useWindowDimensions, Platform,
@@ -65,8 +65,15 @@ export function AyahShareModal({ visible, onClose, surahName, ayahNumber, arabic
 
   // iOS: Modal kapanış animasyonu sürerken açılan paylaşım sayfası UIKit'te sessizce düşer;
   // metin paylaşımı Modal tamamen kapandıktan sonra (onDismiss, yedek zamanlayıcı) açılır.
+  // Yedek zamanlayıcı normal kapanışla yarışmayacak kadar uzun; bileşen kapanırsa bekleyen paylaşım iptal.
   const pendingText = useRef(false);
+  const textTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    pendingText.current = false;
+    if (textTimer.current) clearTimeout(textTimer.current);
+  }, []);
   const flushText = () => {
+    if (textTimer.current) { clearTimeout(textTimer.current); textTimer.current = null; }
     if (!pendingText.current) return;
     pendingText.current = false;
     onShareText();
@@ -75,7 +82,7 @@ export function AyahShareModal({ visible, onClose, surahName, ayahNumber, arabic
     if (Platform.OS !== "ios") { onClose(); onShareText(); return; }
     pendingText.current = true;
     onClose();
-    setTimeout(flushText, 600);
+    textTimer.current = setTimeout(flushText, 1500);
   };
 
   return (

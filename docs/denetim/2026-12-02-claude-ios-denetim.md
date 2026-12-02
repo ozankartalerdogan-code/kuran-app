@@ -53,3 +53,11 @@ Rapor: `2026-12-02-carbon-ios-denetim.md`. Kodla tek tek karşılaştırıldı.
 - Sistem fontu Uthmani işaretleri: iki rapor aynı şüphede; ilk iPhone fırsatında bakılacak.
 
 Swift değişiklikleri derlenmedi; yalnız mevcut API'ler (`.after`, `.rounded(.up)`, `frame`) kullanıldı. tsc temiz, 710 test geçti.
+
+## Carbon dar diff kontrolü (19:50–20:03) — Claude doğrulaması
+
+Rapor: `2026-12-02-carbon-diff-kontrol.md`. Swift değişiklikleri (tipler, `.after`, `.rounded(.up)`, ↻ yerleşimi) sorunsuz bulundu. Üç bulgu doğrulandı ve düzeltildi:
+- 4.1 ORTA: metin paylaşımı yedek zamanlayıcısı unmount'ta temizlenmiyordu (hızlı Geri/ayet değişiminde eski ayet paylaşımı açılabilirdi) → unmount'ta iptal, flush'ta clearTimeout.
+- 4.2 DÜŞÜK: 600 ms yedek kapanış animasyonuyla yarışabiliyordu → 1500 ms (asıl yol `onDismiss`).
+- 5.1 DÜŞÜK: karşılamada dil değişince planlı bildirimler de yeni dile (`rescheduleNotificationsForLanguageChange`; onboarding öncesi yan etkisiz).
+tsc temiz, 710 test geçti.
