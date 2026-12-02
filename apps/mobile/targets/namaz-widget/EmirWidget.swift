@@ -4,6 +4,7 @@ import WidgetKit
 
 struct EmirRefreshIntent: AppIntent {
     static let title: LocalizedStringResource = "Show Another Verse"
+    static let isDiscoverable: Bool = false
 
     init() {}
 
@@ -27,8 +28,12 @@ struct EmirRefreshIntent: AppIntent {
             nextIndex = 0
         }
 
+        let untilMs = current.endMs <= nowMs
+            ? nowMs + EmirCalculator.slotDurationMs
+            : current.endMs
+
         EmirWidgetPayload.saveRefreshState(
-            EmirRefreshState(extraIndex: nextIndex, untilMs: current.endMs)
+            EmirRefreshState(extraIndex: nextIndex, untilMs: untilMs)
         )
         return .result()
     }
@@ -112,7 +117,17 @@ struct EmirTimelineProvider: TimelineProvider {
             entries.append(EmirTimelineEntry(date: slotDate, payload: validPayload, refresh: refresh))
         }
 
-        let policy: TimelineReloadPolicy = futureSlots.isEmpty ? .never : .atEnd
+        // Aktif ↻ yenilemesi gelecek dilim başlangıçlarıyla örtüşmüyorsa bitiş anında da girdi üret.
+        if let refresh = refresh,
+           refresh.untilMs > nowMs,
+           !futureSlots.contains(where: { $0.startMs == refresh.untilMs }) {
+            let untilDate = Date(timeIntervalSince1970: refresh.untilMs / 1000.0)
+            entries.append(EmirTimelineEntry(date: untilDate, payload: validPayload, refresh: refresh))
+            entries.sort { $0.date < $1.date }
+        }
+
+        let hasFutureEntry = entries.contains { $0.date > now }
+        let policy: TimelineReloadPolicy = hasFutureEntry ? .atEnd : .never
         completion(Timeline(entries: entries, policy: policy))
     }
 }
@@ -147,7 +162,7 @@ struct EmirWidgetEntryView: View {
         if let ayet = state.ayet {
             let isLarge = family == .systemLarge
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: isLarge ? 4 : 2) {
                 HStack(alignment: .center, spacing: 6) {
                     Text(ayet.badge)
                         .font(.system(size: 11, weight: .bold))
@@ -162,23 +177,26 @@ struct EmirWidgetEntryView: View {
                         Text("↻")
                             .font(.system(size: 16))
                             .foregroundStyle(palette.textMuted)
-                            .frame(width: 32, height: 32)
+                            .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    // Satır yüksekliğini büyütmeden 44x44 dokunma hedefini koru.
+                    .padding(.vertical, -12)
+                    .padding(.trailing, -10)
                     .accessibilityLabel(state.refreshA11y)
                 }
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: isLarge ? 4 : 2) {
                     if let arabic = ayet.arabic, !arabic.isEmpty {
                         Text(arabic)
                             .font(.system(size: isLarge ? 18 : 15))
                             .foregroundStyle(palette.text)
-                            .multilineTextAlignment(.trailing)
-                            .environment(\.layoutDirection, .rightToLeft)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .lineLimit(isLarge ? 4 : 2)
                             .minimumScaleFactor(0.85)
+                            .environment(\.layoutDirection, .rightToLeft)
                     }
 
                     Text(ayet.meal)
@@ -186,7 +204,7 @@ struct EmirWidgetEntryView: View {
                         .foregroundStyle(palette.textSecondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .lineLimit(isLarge ? 12 : 4)
-                        .minimumScaleFactor(0.8)
+                        .minimumScaleFactor(isLarge ? 0.8 : 0.85)
 
                     Spacer(minLength: 0)
                 }

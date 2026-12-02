@@ -55,7 +55,7 @@ function loadEmir(poolOverride?: unknown[]) {
 
 const { emirApi, rotationApi } = loadEmir();
 
-test("dilim sınırları (her 4 saatte bir) ve 3 gün = 18 dilim", () => {
+test("dilim sınırları (her 4 saatte bir) ve 14 gün = 84 dilim", () => {
   // Yerel saat 11:15 -> mevcut dilim 08:00:00.000
   const localNow = new Date(2026, 10, 19, 11, 15, 30, 500);
   const payload = emirApi.buildIosEmirPayload({
@@ -69,7 +69,7 @@ test("dilim sınırları (her 4 saatte bir) ve 3 gün = 18 dilim", () => {
   assert.equal(payload.lang, "tr");
   assert.equal(payload.theme, null);
   assert.equal(payload.writtenAtMs, localNow.getTime());
-  assert.equal(payload.slots.length, 18);
+  assert.equal(payload.slots.length, 84);
 
   const expectedFirstStart = new Date(2026, 10, 19, 8, 0, 0, 0).getTime();
   assert.equal(payload.slots[0].startMs, expectedFirstStart);
@@ -181,4 +181,27 @@ test("boş havuzda boş ama geçerli payload döner", () => {
   assert.deepEqual(payload.extras, []);
   assert.deepEqual(payload.ayets, []);
   assert.equal(payload.writtenAtMs, nowMs);
+});
+
+test("varsayılan extras aynı yerel günde deterministik, farklı günde farklıdır", () => {
+  const day1Morning = new Date(2026, 10, 19, 9, 0, 0, 0).getTime();
+  const day1LaterSameSlot = new Date(2026, 10, 19, 10, 30, 0, 0).getTime();
+  const day1Evening = new Date(2026, 10, 19, 21, 15, 0, 0).getTime();
+  const day2Morning = new Date(2026, 10, 20, 9, 0, 0, 0).getTime();
+
+  const p1 = emirApi.buildIosEmirPayload({ nowMs: day1Morning, lang: "tr", theme: null });
+  const p1SameSlot = emirApi.buildIosEmirPayload({ nowMs: day1LaterSameSlot, lang: "tr", theme: null });
+  const p1Evening = emirApi.buildIosEmirPayload({ nowMs: day1Evening, lang: "tr", theme: null });
+  const p2 = emirApi.buildIosEmirPayload({ nowMs: day2Morning, lang: "tr", theme: null });
+
+  assert.equal(p1.extras.length, 24);
+  assert.deepEqual(p1.extras, p1SameSlot.extras);
+  assert.deepEqual(
+    p1.extras.map((i) => p1.ayets[i].key),
+    p1Evening.extras.map((i) => p1Evening.ayets[i].key),
+  );
+  assert.notDeepEqual(
+    p1.extras.map((i) => p1.ayets[i].key),
+    p2.extras.map((i) => p2.ayets[i].key),
+  );
 });
