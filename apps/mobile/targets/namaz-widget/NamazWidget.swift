@@ -85,5 +85,6 @@ struct NamazWidget: Widget {
 struct KuranYoluWidgets: WidgetBundle {
     var body: some Widget {
         NamazWidget()
+        EmirWidget()
     }
 }

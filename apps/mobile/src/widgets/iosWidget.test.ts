@@ -35,11 +35,27 @@ function load(native: Record<string, unknown> = {}, os: "ios" | "android" = "ios
     readWidgetThemePreference: async () => null,
   };
 
+  const emirApi = native["./iosEmirWidget"] ?? {
+    IOS_EMIR_WIDGET_KEY: "emirWidgetV1",
+    buildIosEmirPayload: (input: { nowMs: number; lang: string; theme: unknown }) => ({
+      v: 1,
+      lang: input.lang,
+      theme: input.theme,
+      refreshA11y: "",
+      emptyText: "",
+      slots: [],
+      extras: [],
+      ayets: [],
+      writtenAtMs: input.nowMs,
+    }),
+  };
+
   return compile("./iosWidget.ts", {
     "react-native": { Platform: { OS: os } },
     "../lib/prayerInstant": instants,
     "./namazWidgetData": dataApi,
     "./widgetTheme": themeApi,
+    "./iosEmirWidget": emirApi,
     ...native,
   }) as typeof import("./iosWidget");
 }
@@ -92,7 +108,9 @@ test("approximate true/false: temiz şehir, TR/EN a11y ve geriye uyumlu v1 şema
 test("writeIosWidgetPayload: kaynağın approximate alanını payload'a geçirir", async () => {
   let payload: ReturnType<typeof api.buildIosWidgetPayload> | undefined;
   class ExtensionStorage {
-    set(_key: string, value: string) { payload = JSON.parse(value); }
+    set(key: string, value: string) {
+      if (key === "namazWidgetV1") payload = JSON.parse(value);
+    }
     static reloadWidget() {}
   }
   const iosApi = load({
@@ -259,7 +277,7 @@ test("writeIosWidgetPayload: iOS'ta set(IOS_WIDGET_KEY, string) ve reloadWidget(
 
   await iosApi.writeIosWidgetPayload(nowMs);
 
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
   assert.deepEqual(calls[0], { type: "init", arg1: iosApi.IOS_APP_GROUP });
   assert.equal(calls[1].type, "set");
   assert.equal(calls[1].arg1, iosApi.IOS_WIDGET_KEY);
@@ -268,7 +286,28 @@ test("writeIosWidgetPayload: iOS'ta set(IOS_WIDGET_KEY, string) ve reloadWidget(
   assert.equal(parsed.theme, "dark");
   assert.equal(parsed.city, "İstanbul");
   assert.equal(parsed.days.length, 3);
-  assert.deepEqual(calls[2], { type: "reload" });
+  assert.equal(calls[2].type, "set");
+  assert.equal(calls[2].arg1, "emirWidgetV1");
+  assert.deepEqual(calls[3], { type: "reload" });
+});
+
+test("writeIosWidgetPayload: biri hata verirse diğer payload yine yazılır", async () => {
+  const writtenKeys: string[] = [];
+  let reloaded = false;
+  class StubExtensionStorage {
+    set(key: string) { writtenKeys.push(key); }
+    static reloadWidget() { reloaded = true; }
+  }
+  const iosApi = load({
+    "@bacons/apple-targets": { ExtensionStorage: StubExtensionStorage },
+    "./namazWidgetData": {
+      readPrayerWidgetSource: async () => { throw new Error("namaz fail"); },
+    },
+  }, "ios");
+
+  await iosApi.writeIosWidgetPayload(nowMs);
+  assert.deepEqual(writtenKeys, ["emirWidgetV1"]);
+  assert.equal(reloaded, true);
 });
 
 test("writeIosWidgetPayload: @bacons/apple-targets require throw ederse hata fırlatmaz", async () => {

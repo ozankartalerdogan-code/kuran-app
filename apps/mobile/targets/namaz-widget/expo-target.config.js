@@ -4,7 +4,7 @@ module.exports = (config) => ({
   name: "NamazWidget",
   bundleIdentifier: ".namazwidget",
   deploymentTarget: "17.0",
-  frameworks: ["SwiftUI", "WidgetKit"],
+  frameworks: ["SwiftUI", "WidgetKit", "AppIntents"],
   colors: {
     $widgetBackground: { light: "#fffdf6", dark: "#1c1917" },
     $accent: "#047857",
